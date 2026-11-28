@@ -119,16 +119,17 @@ class IntegrationWebhook extends Model
         }
 
         $fits = true;
+        $previous = null;
 
-        set_error_handler(static function (int $level, string $message) use (&$fits): bool {
-            if (! str_contains($message, 'Input variable')) {
-                return false;
+        $previous = set_error_handler(static function (int $level, string $message, string $file = '', int $line = 0) use (&$fits, &$previous): bool {
+            if ($level === E_WARNING && str_contains($message, 'Input variable')) {
+                $fits = false;
+
+                return true;
             }
 
-            $fits = false;
-
-            return true;
-        }, E_WARNING);
+            return is_callable($previous) && $previous($level, $message, $file, $line) !== false;
+        });
 
         try {
             $request = Request::create(
