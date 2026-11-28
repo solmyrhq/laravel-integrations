@@ -29,7 +29,7 @@ class IntegrationWebhookTest extends TestCase
             'delivery_id' => 'delivery-123',
             'event_type' => 'ticket.created',
             'payload' => '{"id": 1}',
-            'headers' => ['content-type' => 'application/json'],
+            'headers' => ['content-type' => ['application/json']],
             'status' => 'pending',
         ]);
 
@@ -39,6 +39,24 @@ class IntegrationWebhookTest extends TestCase
             'event_type' => 'ticket.created',
             'status' => 'pending',
         ]);
+    }
+
+    public function test_to_request_rebuilds_the_stored_delivery(): void
+    {
+        IntegrationWebhook::create([
+            'integration_id' => $this->integration->id,
+            'delivery_id' => 'delivery-headers',
+            'payload' => '{"id": 1}',
+            'headers' => ['content-type' => ['application/json'], 'x-tag' => ['first', 'second']],
+            'status' => 'pending',
+        ]);
+
+        $request = IntegrationWebhook::query()->sole()->toRequest();
+
+        $this->assertSame('POST', $request->getMethod());
+        $this->assertSame('{"id": 1}', $request->getContent());
+        $this->assertSame('application/json', $request->headers->get('content-type'));
+        $this->assertSame(['first', 'second'], $request->headers->all('x-tag'));
     }
 
     public function test_mark_processing(): void

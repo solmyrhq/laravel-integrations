@@ -8,6 +8,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Integrations\Support\Config;
 
@@ -68,6 +69,22 @@ class IntegrationWebhook extends Model
     public function integration(): BelongsTo
     {
         return $this->belongsTo(Integration::class);
+    }
+
+    /**
+     * Builds a POST request to `/` from the stored payload and headers.
+     */
+    public function toRequest(): Request
+    {
+        $request = Request::create(uri: '/', method: 'POST', content: $this->payload);
+
+        foreach ($this->headers as $name => $values) {
+            if (is_array($values)) {
+                $request->headers->set($name, array_values(array_filter($values, is_string(...))));
+            }
+        }
+
+        return $request;
     }
 
     private ?int $claimedAttempt = null;

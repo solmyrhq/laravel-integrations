@@ -7,7 +7,6 @@ namespace Integrations\Jobs;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
-use Illuminate\Http\Request;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Log;
 use Integrations\Contracts\HandlesWebhooks;
@@ -57,22 +56,7 @@ class ProcessWebhook implements ShouldQueue
                 return;
             }
 
-            $request = Request::create(
-                uri: '/',
-                method: 'POST',
-                content: $webhook->payload,
-            );
-
-            foreach ($webhook->headers as $key => $value) {
-                if (is_string($value)) {
-                    $request->headers->set($key, $value);
-                } elseif (is_array($value)) {
-                    $filtered = array_filter($value, 'is_string');
-                    $request->headers->set($key, array_values($filtered));
-                }
-            }
-
-            WebhookController::invokeHandler($integration, $provider, $request);
+            WebhookController::invokeHandler($integration, $provider, $webhook->toRequest());
 
             $webhook->markProcessed();
 

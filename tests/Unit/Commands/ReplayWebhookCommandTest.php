@@ -13,15 +13,20 @@ use Integrations\Tests\TestCase;
 
 class ReplayWebhookCommandTest extends TestCase
 {
+    private TestProvider $provider;
+
     protected function setUp(): void
     {
         parent::setUp();
+
+        $this->provider = new TestProvider;
+        $this->app->instance(TestProvider::class, $this->provider);
 
         $manager = app(IntegrationManager::class);
         $manager->register('test', TestProvider::class);
     }
 
-    public function test_replays_webhook(): void
+    public function test_replays_webhook_with_its_stored_headers(): void
     {
         $integration = Integration::create(['provider' => 'test', 'name' => 'Test']);
 
@@ -29,13 +34,18 @@ class ReplayWebhookCommandTest extends TestCase
             'integration_id' => $integration->id,
             'delivery_id' => 'test-delivery-1',
             'payload' => json_encode(['event' => 'created']),
-            'headers' => ['content-type' => 'application/json'],
+            'headers' => ['content-type' => ['application/json'], 'x-event' => ['created']],
             'status' => 'processed',
         ]);
 
         $this->artisan("integrations:replay-webhook {$webhook->id}")
             ->assertSuccessful()
             ->expectsOutputToContain('replayed successfully');
+
+        $request = $this->provider->handledWebhookRequest;
+        $this->assertNotNull($request);
+        $this->assertSame('application/json', $request->headers->get('content-type'));
+        $this->assertSame('created', $request->headers->get('x-event'));
     }
 
     public function test_fails_on_missing_webhook(): void

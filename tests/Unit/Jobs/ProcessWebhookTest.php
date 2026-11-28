@@ -14,9 +14,14 @@ use Integrations\Tests\TestCase;
 
 class ProcessWebhookTest extends TestCase
 {
+    private TestProvider $provider;
+
     protected function setUp(): void
     {
         parent::setUp();
+
+        $this->provider = new TestProvider;
+        $this->app->instance(TestProvider::class, $this->provider);
 
         app(IntegrationManager::class)->register('test', TestProvider::class);
         app(IntegrationManager::class)->register('plain', PlainProvider::class);
@@ -31,6 +36,7 @@ class ProcessWebhookTest extends TestCase
         $webhook->refresh();
         $this->assertSame('processed', $webhook->status);
         $this->assertSame(1, $webhook->attempts);
+        $this->assertSame('application/json', $this->provider->handledWebhookRequest?->headers->get('content-type'));
     }
 
     public function test_counts_an_attempt_when_the_provider_does_not_handle_webhooks(): void
@@ -63,7 +69,7 @@ class ProcessWebhookTest extends TestCase
             'integration_id' => $integration->id,
             'delivery_id' => "{$provider}-{$status}",
             'payload' => '{}',
-            'headers' => [],
+            'headers' => ['content-type' => ['application/json']],
             'status' => $status,
         ]);
     }

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Integrations\Console;
 
 use Illuminate\Console\Command;
-use Illuminate\Http\Request;
 use Integrations\Contracts\HandlesWebhooks;
 use Integrations\Http\WebhookController;
 use Integrations\Models\IntegrationWebhook;
@@ -50,17 +49,7 @@ class ReplayWebhookCommand extends Command
             return self::FAILURE;
         }
 
-        $request = Request::create(
-            uri: '/',
-            method: 'POST',
-            content: $webhook->payload,
-        );
-
-        foreach ($webhook->headers as $key => $value) {
-            if (is_string($value)) {
-                $request->headers->set($key, $value);
-            }
-        }
+        $request = $webhook->toRequest();
 
         $this->info("Replaying webhook for '{$integration->name}'...");
 
