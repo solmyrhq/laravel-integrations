@@ -118,6 +118,35 @@ class IntegrationWebhook extends Model
             }
         }
 
+        [$fields, $formFits] = self::parseWithinInputLimits(fn (): array => $this->formFields($headers));
+
+        [$request, $queryFits] = self::parseWithinInputLimits(fn (): Request => Request::create(
+            uri: $this->query === null ? '/' : '/?'.$this->query,
+            method: $this->method,
+            parameters: $fields,
+            content: $this->payload,
+        ));
+
+        if (! $queryFits) {
+            $request->server->set('QUERY_STRING', http_build_query($request->query->all(), '', '&', PHP_QUERY_RFC3986));
+        }
+
+        $request->headers->replace($headers->all());
+
+        return [$request, $formFits && $queryFits];
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $parse
+     *
+     * @param-immediately-invoked-callable $parse
+     *
+     * @return array{T, bool}
+     */
+    private static function parseWithinInputLimits(callable $parse): array
+    {
         $fits = true;
         $previous = null;
 
@@ -132,19 +161,12 @@ class IntegrationWebhook extends Model
         });
 
         try {
-            $request = Request::create(
-                uri: $this->query === null ? '/' : '/?'.$this->query,
-                method: $this->method,
-                parameters: $this->formFields($headers),
-                content: $this->payload,
-            );
+            $result = $parse();
         } finally {
             restore_error_handler();
         }
 
-        $request->headers->replace($headers->all());
-
-        return [$request, $fits];
+        return [$result, $fits];
     }
 
     /**

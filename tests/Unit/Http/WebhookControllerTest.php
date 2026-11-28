@@ -213,6 +213,20 @@ class WebhookControllerTest extends TestCase
         $this->assertSame(0, IntegrationWebhook::query()->count());
     }
 
+    public function test_a_query_and_body_over_the_payload_limit_together_are_refused_and_not_stored(): void
+    {
+        Integration::create(['provider' => 'test', 'name' => 'Test']);
+        config(['integrations.webhook.max_payload_bytes' => 10]);
+
+        $request = Request::create('/integrations/test/webhook', 'POST', content: '12345');
+        $request->server->set('QUERY_STRING', 'id=123456');
+
+        $response = TestResponse::fromBaseResponse(app(WebhookController::class)->handle($request, 'test'));
+
+        $response->assertStatus(413);
+        $this->assertSame(0, IntegrationWebhook::query()->count());
+    }
+
     public function test_404_on_unknown_provider(): void
     {
         $response = $this->postJson('/integrations/unknown/webhook');

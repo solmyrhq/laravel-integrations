@@ -61,6 +61,13 @@ class StoreWebhookMethodQueryAndLargePayloadsTest extends TestCase
         $this->assertContains('alter table `integration_webhooks` modify `payload` longtext not null', $statements);
     }
 
+    public function test_up_adds_the_query_column_as_longtext_on_mysql(): void
+    {
+        $statements = implode("\n", $this->mysqlStatements(fn (Migration $migration) => $migration->up()));
+
+        $this->assertStringContainsString('`query` longtext null', $statements);
+    }
+
     public function test_down_narrows_the_payload_column_to_text_on_mysql(): void
     {
         $statements = $this->mysqlStatements(fn (Migration $migration) => $migration->down());

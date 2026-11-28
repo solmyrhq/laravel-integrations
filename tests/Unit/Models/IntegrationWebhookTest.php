@@ -195,6 +195,28 @@ class IntegrationWebhookTest extends TestCase
         $this->assertCount($limit, $request->query());
     }
 
+    public function test_a_form_over_the_input_limit_leaves_a_query_within_it_as_stored(): void
+    {
+        $request = $this->webhookFor(
+            payload: $this->encodedFields($this->inputVarsLimit() + 1),
+            headers: ['content-type' => ['application/x-www-form-urlencoded']],
+            query: 'a.b=1',
+        )->toRequest();
+
+        $this->assertSame('a.b=1', $request->getQueryString());
+    }
+
+    public function test_a_request_rebuilt_from_a_query_over_the_input_limit_can_still_give_its_query_string_and_url(): void
+    {
+        $limit = $this->inputVarsLimit();
+
+        $request = $this->webhookFor(payload: '', headers: [], method: 'GET', query: $this->encodedFields($limit + 1))->toRequest();
+
+        parse_str((string) $request->getQueryString(), $fields);
+        $this->assertCount($limit, $fields);
+        $this->assertStringStartsWith('http://localhost/?', $request->fullUrl());
+    }
+
     public function test_to_request_drops_a_field_nested_deeper_than_php_allows_with_display_errors_off(): void
     {
         $webhook = $this->webhookFor(

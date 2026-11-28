@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::table(Config::tablePrefix().'_webhooks', function (Blueprint $table): void {
             $table->string('method', 16)->default('POST')->after('event_type');
-            $table->text('query')->nullable()->after('method');
+            $table->longText('query')->nullable()->after('method');
             $table->longText('payload')->change();
         });
     }

@@ -80,17 +80,18 @@ class WebhookController extends Controller
         }
 
         $content = $request->getContent();
+        $query = $request->server->getString('QUERY_STRING');
 
-        if (mb_strlen($content, '8bit') > Config::webhookMaxPayloadBytes()) {
+        if (mb_strlen($content, '8bit') + mb_strlen($query, '8bit') > Config::webhookMaxPayloadBytes()) {
             return new JsonResponse(['error' => 'Payload too large.'], 413);
         }
+
+        $query = $query === '' ? null : $query;
 
         IntegrationContext::push($integration, 'webhook');
 
         try {
             $method = $request->getRealMethod();
-            $query = $request->server->getString('QUERY_STRING');
-            $query = $query === '' ? null : $query;
             $deliveryId = $provider->webhookDeliveryId($request) ?? $this->fallbackDeliveryId($method, $query, $content);
             $eventType = $provider->resolveWebhookEvent($request);
 

@@ -19,7 +19,7 @@ php artisan vendor:publish --tag=integrations-config
 |-----|------|---------|-------------|
 | `webhook.prefix` | `string` | `'integrations'` | URL prefix: `POST /{prefix}/{provider}/webhook` |
 | `webhook.queue` | `string` | `'default'` | Queue for `ProcessWebhook` jobs |
-| `webhook.max_payload_bytes` | `int` | `1048576` | Reject payloads larger than this (1MB) |
+| `webhook.max_payload_bytes` | `int` | `1048576` | Maximum combined byte length of the raw body and raw query string, including GET deliveries. After signature verification, totals above this limit return `413` with `{"error": "Payload too large."}` and are not stored |
 | `webhook.processing_timeout` | `int` | `1800` | Seconds before a processing webhook is stale (30 min) |
 | `webhook.pending_timeout` | `int` | `3600` | Seconds before `integrations:recover-webhooks` dispatches another job for a pending webhook (1 hour) |
 | `webhook.max_attempts` | `int` | `1` | Maximum processing attempts per webhook, including the first. With `1`, failed webhooks are not retried |

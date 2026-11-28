@@ -117,7 +117,7 @@ All webhooks are processed asynchronously via the `ProcessWebhook` job:
 ],
 ```
 
-Payloads exceeding `webhook.max_payload_bytes` (default 1MB) are rejected with a 413 response.
+After signature verification, the controller checks the combined byte length of the raw body and raw query string against `webhook.max_payload_bytes` (default 1,048,576 bytes). If the total exceeds the limit, it returns `413` with `{"error": "Payload too large."}` and stores nothing. This also applies to GET deliveries.
 
 The controller also returns `413` with `{"error": "Payload exceeds PHP input limits."}` and stores nothing if PHP reports that the raw query string or form body exceeds `max_input_vars` (default 1000) or `max_input_nesting_level` (default 64). These limits are independent of the byte limit. A form with 1,001 short fields can exceed the default field limit while staying well below 1 MB.
 
@@ -144,6 +144,10 @@ The controller stores the real HTTP method with `getRealMethod()`, before any me
 If the stored Content-Type is `application/x-www-form-urlencoded`, `toRequest()` parses the body into input for POST, PUT, DELETE, PATCH and QUERY. The Content-Type match ignores case and parameters such as `; charset=UTF-8`. For example, a POST body of `type=invoice.paid` makes `$request->input('type')` return `invoice.paid`. A GET body is never parsed into input or query fields. The raw body remains available through `$request->getContent()`.
 
 If a stored query string or form body exceeds PHP's input limits, `toRequest()` returns the fields PHP keeps instead of throwing an input-limit exception. PHP stops at `max_input_vars` and drops fields nested beyond `max_input_nesting_level`. When PHP reports a limit, the package logs a warning with the webhook ID. With `display_errors` on, PHP drops over-nested fields without a warning.
+
+When PHP reports an input-limit warning while parsing the query string, `toRequest()` replaces the rebuilt request's server `QUERY_STRING` with the query fields PHP kept, re-encoded with RFC 3986. Calls to `$request->getQueryString()` and `$request->fullUrl()` then use those fields without raising an input-limit `ErrorException`.
+
+Without a query parsing warning, the server `QUERY_STRING` keeps the stored raw string, even if PHP reports a limit for the form body. Symfony's `getQueryString()` always normalises the server query string: it parses it, sorts the keys and re-encodes with RFC 3986. `fullUrl()` uses that normalised query. The model's `query` attribute keeps the original raw string in all cases.
 
 This can affect rows stored before the upgrade or accepted by a web server whose PHP limits are higher than the queue worker's. Keep both limits in step in the web server's and worker's php.ini files, usually PHP-FPM and CLI respectively. You cannot raise these per-directory settings with `ini_set()` at run time.
 
@@ -185,7 +189,7 @@ Schedule::command('integrations:recover-webhooks')->everyFiveMinutes();
 'webhook' => [
     'prefix' => 'integrations',
     'queue' => 'default',
-    'max_payload_bytes' => 1_048_576,  // 1MB
+    'max_payload_bytes' => 1_048_576,  // 1 MB for body + raw query string
     'processing_timeout' => 1800,      // 30 minutes
     'pending_timeout' => 3600,         // 1 hour
     'max_attempts' => 1,               // no retries
