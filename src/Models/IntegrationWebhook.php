@@ -11,12 +11,15 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Integrations\Support\Config;
+use Symfony\Component\HttpFoundation\HeaderBag;
 
 /**
  * @property int $id
  * @property int $integration_id
  * @property string $delivery_id
  * @property string|null $event_type
+ * @property string $method
+ * @property string|null $query
  * @property string $payload
  * @property array<string, mixed> $headers
  * @property string $status
@@ -46,6 +49,12 @@ class IntegrationWebhook extends Model
     /** @var array<string> */
     protected $guarded = [];
 
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'method' => 'POST',
+        'query' => null,
+    ];
+
     #[\Override]
     public function getTable(): string
     {
@@ -72,19 +81,50 @@ class IntegrationWebhook extends Model
     }
 
     /**
-     * Builds a POST request to `/` from the stored payload and headers.
+     * Rebuilds the delivery as a request to `/` with its stored method, query string, payload and headers.
      */
     public function toRequest(): Request
     {
-        $request = Request::create(uri: '/', method: 'POST', content: $this->payload);
+        $headers = new HeaderBag;
 
         foreach ($this->headers as $name => $values) {
             if (is_array($values)) {
-                $request->headers->set($name, array_values(array_filter($values, is_string(...))));
+                $headers->set($name, array_values(array_filter($values, is_string(...))));
             }
         }
 
+        $request = Request::create(
+            uri: $this->query === null ? '/' : '/?'.$this->query,
+            method: $this->method,
+            parameters: $this->formFields($headers),
+            content: $this->payload,
+        );
+
+        $request->headers->replace($headers->all());
+
         return $request;
+    }
+
+    /**
+     * Returns the fields of a form-encoded payload, or [] for a method whose live request would not parse its body.
+     *
+     * @return array<array-key, mixed>
+     */
+    private function formFields(HeaderBag $headers): array
+    {
+        if (! in_array($this->method, ['POST', 'PUT', 'DELETE', 'PATCH', 'QUERY'], true)) {
+            return [];
+        }
+
+        $mimeType = mb_strtolower(trim(explode(';', $headers->get('content-type') ?? '', 2)[0]));
+
+        if ($mimeType !== 'application/x-www-form-urlencoded') {
+            return [];
+        }
+
+        parse_str($this->payload, $fields);
+
+        return $fields;
     }
 
     private ?int $claimedAttempt = null;

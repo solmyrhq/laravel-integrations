@@ -88,7 +88,10 @@ class WebhookController extends Controller
         IntegrationContext::push($integration, 'webhook');
 
         try {
-            $deliveryId = $provider->webhookDeliveryId($request) ?? hash('xxh128', $content);
+            $method = $request->getRealMethod();
+            $query = $request->server->getString('QUERY_STRING');
+            $query = $query === '' ? null : $query;
+            $deliveryId = $provider->webhookDeliveryId($request) ?? $this->fallbackDeliveryId($method, $query, $content);
             $eventType = $provider->resolveWebhookEvent($request);
 
             try {
@@ -96,6 +99,8 @@ class WebhookController extends Controller
                     'integration_id' => $integration->id,
                     'delivery_id' => $deliveryId,
                     'event_type' => $eventType,
+                    'method' => $method,
+                    'query' => $query,
                     'payload' => $content,
                     'headers' => $this->allHeaders($request),
                     'status' => 'pending',
@@ -160,6 +165,18 @@ class WebhookController extends Controller
         }
 
         return $handler;
+    }
+
+    /**
+     * Builds a delivery ID from the method, query string and body, for a provider that supplies none.
+     */
+    private function fallbackDeliveryId(string $method, ?string $query, string $content): string
+    {
+        if ($method === 'POST' && $query === null) {
+            return hash('xxh128', $content);
+        }
+
+        return $method.':'.hash('xxh128', ($query ?? '')."\n".$content);
     }
 
     /**

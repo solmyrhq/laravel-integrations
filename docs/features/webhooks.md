@@ -97,7 +97,14 @@ public function webhookDeliveryId(Request $request): ?string
 }
 ```
 
-When a duplicate is detected, the webhook is stored but not processed.
+When `webhookDeliveryId()` returns null, the controller computes a fallback delivery ID from the real HTTP method, raw query string and body:
+
+- For a POST with no query string, the ID is `hash('xxh128', $body)`.
+- For any other delivery, the ID is `"{METHOD}:"` followed by `hash('xxh128', $query."\n".$body)`. An absent query string is treated as an empty string.
+
+The raw query string is used exactly as received. Deliveries with different query strings or HTTP methods have different fallback IDs, even when their bodies are identical.
+
+The `(integration_id, delivery_id)` unique constraint detects duplicates. If the insert fails on that constraint, the controller returns `{"status": "duplicate"}`. It does not store another row or dispatch another processing job.
 
 ## Queue processing
 
@@ -120,7 +127,15 @@ Stored webhooks can be replayed by their webhook ID:
 php artisan integrations:replay-webhook {webhookId}
 ```
 
-This reconstructs the request from stored data and re-dispatches it through `handleWebhook()`.
+The command runs the handler synchronously. It uses `IntegrationWebhook::toRequest()` to rebuild a request to `/` with the stored HTTP method, raw query string, body and headers. Queued processing uses the same method. The rebuilt request contains only the stored headers; Symfony's default headers are not added.
+
+The controller stores the real HTTP method with `getRealMethod()`, before any method override is applied. A method override header is stored with the other headers and is available to the rebuilt request. The raw query string is stored exactly as received, or as null when empty. For a GET delivery, `$request->getMethod()` returns `GET` and `$request->query()` contains the stored query fields.
+
+If the stored Content-Type is `application/x-www-form-urlencoded`, `toRequest()` parses the body into input for POST, PUT, DELETE, PATCH and QUERY. The Content-Type match ignores case and parameters such as `; charset=UTF-8`. For example, a POST body of `type=invoice.paid` makes `$request->input('type')` return `invoice.paid`. A GET body is never parsed into input or query fields. The raw body remains available through `$request->getContent()`.
+
+Both paths call `resolveWebhookEvent()` on the rebuilt request and use `webhookHandlers()` to select a handler. A mapped event calls its handler. An event with no matching entry in a non-empty handler map is ignored. Otherwise, the provider's `handleWebhook()` is called. Replay does not verify the signature again or change the stored webhook's status.
+
+Deliveries stored before the method and query columns were added are rebuilt as POST requests with no query string. See the [upgrade guide](/about/upgrade-guide#_6-5-to-the-next-release).
 
 ## Recovering stranded webhooks
 

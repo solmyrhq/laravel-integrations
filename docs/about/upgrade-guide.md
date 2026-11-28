@@ -2,6 +2,37 @@
 
 This project follows [Semantic Versioning](https://semver.org/). Minor and patch releases will never contain breaking changes.
 
+## 6.5 to the next release
+
+This release adds two columns to the webhooks table and changes how stored deliveries are rebuilt. No code change is needed in providers.
+
+### Publish and run the migration
+
+Publish the new `0001_01_01_000003_add_method_and_query_to_integration_webhooks.php` migration with the same command used during installation:
+
+```bash
+php artisan vendor:publish --tag=integrations-migrations
+php artisan migrate
+```
+
+The publish command copies only migration files the app does not have yet. You do not need to publish or run the existing migrations again.
+
+Run the migration before any web server or queue worker runs the new code. `WebhookController` writes `method` and `query` for every delivery, so receiving a webhook fails until the columns exist.
+
+The migration adds `method` as a non-null string of up to 16 characters, defaulting to `POST`, and `query` as nullable text to the `{prefix}_webhooks` table. The default prefix is `integration`.
+
+### Check the effects on existing deliveries
+
+Rows stored before the upgrade get `method` = `POST` and `query` = null. The original method and query string were never stored. If an old GET delivery is replayed or processed after the upgrade, it is rebuilt as a POST with no query string.
+
+When a provider's `webhookDeliveryId()` returns null, [deduplication](/features/webhooks#deduplication) uses a fallback delivery ID. A POST with no query string keeps `hash('xxh128', $body)`, so a redelivery is still deduplicated against its row from before the upgrade. A GET or a POST with a query string gets a different fallback ID after the upgrade. If it was stored before the upgrade without a provider delivery ID, a redelivery is processed again.
+
+### Check handlers that read request headers
+
+Queued processing and replay now use only the stored headers. They no longer add Symfony's default `host: localhost`, `user-agent: Symfony`, `accept`, `accept-language`, `accept-charset` or POST `content-type: application/x-www-form-urlencoded` headers. If a handler relied on one of these defaults, update it to handle the header being absent. A header stored with the delivery is still available.
+
+Replay now restores the header arrays stored by the controller. It previously skipped them, while queued processing already restored them. Both paths now rebuild the request from its stored method, query string, body and headers. They also parse form-encoded bodies into input for POST, PUT, DELETE, PATCH and QUERY. See [replaying webhooks](/features/webhooks#replaying-webhooks).
+
 ## 6.4 to 6.5
 
 You do not need to change your code for 6.5 unless your tests extend `IntegrationTestCase`.

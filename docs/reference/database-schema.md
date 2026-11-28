@@ -156,8 +156,10 @@ Webhook audit trail.
 |--------|------|-------------|
 | `id` | bigint (PK) | Auto-incrementing ID |
 | `integration_id` | bigint (FK) | Parent integration |
-| `delivery_id` | string | Deduplication key |
+| `delivery_id` | string | Provider delivery ID, or a [fallback ID](/features/webhooks#deduplication) derived from the HTTP method, raw query string and body |
 | `event_type` | string (nullable) | Resolved event type |
+| `method` | string(16) | Real HTTP method before any method override. Not null; defaults to `POST` |
+| `query` | text (nullable) | Raw query string exactly as received. Null when empty |
 | `payload` | text | Full webhook payload |
 | `headers` | json | Request headers |
 | `status` | string | `pending`, `processing`, `processed`, `failed` |

@@ -59,6 +59,101 @@ class IntegrationWebhookTest extends TestCase
         $this->assertSame(['first', 'second'], $request->headers->all('x-tag'));
     }
 
+    public function test_a_new_webhook_defaults_to_post_with_no_query(): void
+    {
+        $webhook = new IntegrationWebhook;
+
+        $this->assertSame('POST', $webhook->method);
+        $this->assertNull($webhook->query);
+    }
+
+    public function test_to_request_parses_a_form_encoded_body_into_the_input(): void
+    {
+        $request = $this->webhookFor(
+            payload: 'type=invoice.paid&id=42&tags[]=a&tags[]=b',
+            headers: ['content-type' => ['application/x-www-form-urlencoded; charset=UTF-8']],
+        )->toRequest();
+
+        $this->assertSame('invoice.paid', $request->input('type'));
+        $this->assertSame(['type' => 'invoice.paid', 'id' => '42', 'tags' => ['a', 'b']], $request->request->all());
+        $this->assertSame([], $request->query());
+        $this->assertSame('type=invoice.paid&id=42&tags[]=a&tags[]=b', $request->getContent());
+    }
+
+    public function test_to_request_matches_the_form_content_type_case_insensitively(): void
+    {
+        $request = $this->webhookFor(
+            payload: 'type=invoice.paid',
+            headers: ['content-type' => ['Application/X-WWW-Form-URLEncoded']],
+        )->toRequest();
+
+        $this->assertSame('invoice.paid', $request->input('type'));
+    }
+
+    public function test_to_request_leaves_a_body_of_another_type_unparsed(): void
+    {
+        $request = $this->webhookFor(
+            payload: 'type=invoice.paid',
+            headers: ['content-type' => ['text/plain']],
+        )->toRequest();
+
+        $this->assertSame([], $request->request->all());
+    }
+
+    public function test_to_request_leaves_a_body_without_a_content_type_unparsed(): void
+    {
+        $request = $this->webhookFor(payload: 'type=invoice.paid', headers: [])->toRequest();
+
+        $this->assertSame([], $request->request->all());
+    }
+
+    public function test_to_request_does_not_add_headers_that_were_not_stored(): void
+    {
+        $request = $this->webhookFor(payload: '{}', headers: ['x-tag' => ['first']])->toRequest();
+
+        $this->assertSame(['x-tag' => ['first']], $request->headers->all());
+    }
+
+    public function test_to_request_rebuilds_a_get_with_its_query(): void
+    {
+        $request = $this->webhookFor(
+            payload: '',
+            headers: [],
+            method: 'GET',
+            query: 'type=invoice.paid&ids%5B%5D=1&ids%5B%5D=2&note=a+b',
+        )->toRequest();
+
+        $this->assertSame('GET', $request->getMethod());
+        $this->assertSame(['type' => 'invoice.paid', 'ids' => ['1', '2'], 'note' => 'a b'], $request->query());
+        $this->assertSame('type=invoice.paid&ids%5B%5D=1&ids%5B%5D=2&note=a+b', $request->server->get('QUERY_STRING'));
+    }
+
+    public function test_to_request_does_not_put_a_form_encoded_get_body_into_the_query(): void
+    {
+        $request = $this->webhookFor(
+            payload: 'type=invoice.paid',
+            headers: ['content-type' => ['application/x-www-form-urlencoded']],
+            method: 'GET',
+            query: 'id=42',
+        )->toRequest();
+
+        $this->assertSame(['id' => '42'], $request->query());
+        $this->assertSame([], $request->request->all());
+    }
+
+    public function test_to_request_keeps_both_the_query_and_the_form_fields_of_a_post(): void
+    {
+        $request = $this->webhookFor(
+            payload: 'type=invoice.paid',
+            headers: ['content-type' => ['application/x-www-form-urlencoded']],
+            query: 'id=42',
+        )->toRequest();
+
+        $this->assertSame('POST', $request->getMethod());
+        $this->assertSame(['id' => '42'], $request->query());
+        $this->assertSame(['type' => 'invoice.paid'], $request->request->all());
+    }
+
     public function test_mark_processing(): void
     {
         $webhook = IntegrationWebhook::create([
@@ -424,6 +519,24 @@ class IntegrationWebhookTest extends TestCase
 
         $this->assertCount(1, $results);
         $this->assertSame($stale->id, $results->first()->id);
+    }
+
+    /**
+     * @param  array<string, list<string>>  $headers
+     */
+    private function webhookFor(string $payload, array $headers, string $method = 'POST', ?string $query = null): IntegrationWebhook
+    {
+        IntegrationWebhook::create([
+            'integration_id' => $this->integration->id,
+            'delivery_id' => 'rebuild',
+            'method' => $method,
+            'query' => $query,
+            'payload' => $payload,
+            'headers' => $headers,
+            'status' => 'pending',
+        ]);
+
+        return IntegrationWebhook::query()->sole();
     }
 
     private function webhook(string $deliveryId, string $status, int $attempts = 0): IntegrationWebhook

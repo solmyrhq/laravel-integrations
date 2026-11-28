@@ -134,13 +134,19 @@ Maps external provider IDs to internal Eloquent models.
 
 ## IntegrationWebhook
 
-Stores received webhook payloads for audit and replay.
+Stores each received webhook's HTTP method, raw query string, body and headers for audit and replay. `method` holds the real HTTP method before any method override and defaults to `POST`. `query` is null when the query string is empty. See the [webhooks table](/reference/database-schema#integration-webhooks).
 
 ### Relationships
 
 | Relationship | Type | Target |
 |-------------|------|--------|
 | `integration()` | belongsTo | `Integration` |
+
+### Methods
+
+| Method | Description |
+|--------|-------------|
+| `toRequest()` | Returns an `Illuminate\Http\Request` to `/` with the stored method, query string, body and headers. Parses form-encoded bodies into input for POST, PUT, DELETE, PATCH and QUERY. Used by queued processing and replay. See [replaying webhooks](/features/webhooks#replaying-webhooks). |
 
 ## IntegrationSyncItem
 

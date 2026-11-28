@@ -48,6 +48,48 @@ class ReplayWebhookCommandTest extends TestCase
         $this->assertSame('created', $request->headers->get('x-event'));
     }
 
+    public function test_replays_a_get_webhook_with_its_method_and_query(): void
+    {
+        $integration = Integration::create(['provider' => 'test', 'name' => 'Test']);
+
+        $webhook = IntegrationWebhook::create([
+            'integration_id' => $integration->id,
+            'delivery_id' => 'test-delivery-get',
+            'method' => 'GET',
+            'query' => 'type=invoice.paid&id=42',
+            'payload' => '',
+            'headers' => [],
+            'status' => 'processed',
+        ]);
+
+        $this->artisan("integrations:replay-webhook {$webhook->id}")->assertSuccessful();
+
+        $request = $this->provider->handledWebhookRequest;
+        $this->assertNotNull($request);
+        $this->assertSame('GET', $request->getMethod());
+        $this->assertSame('invoice.paid', $request->input('type'));
+        $this->assertSame('42', $request->input('id'));
+    }
+
+    public function test_replays_a_form_encoded_webhook_with_its_fields(): void
+    {
+        $integration = Integration::create(['provider' => 'test', 'name' => 'Test']);
+
+        $webhook = IntegrationWebhook::create([
+            'integration_id' => $integration->id,
+            'delivery_id' => 'test-delivery-form',
+            'payload' => 'type=invoice.paid&id=42',
+            'headers' => ['content-type' => ['application/x-www-form-urlencoded']],
+            'status' => 'processed',
+        ]);
+
+        $this->artisan("integrations:replay-webhook {$webhook->id}")->assertSuccessful();
+
+        $request = $this->provider->handledWebhookRequest;
+        $this->assertNotNull($request);
+        $this->assertSame('invoice.paid', $request->input('type'));
+    }
+
     public function test_fails_on_missing_webhook(): void
     {
         $missingId = (int) DB::table('integration_webhooks')->max('id') + 1;
