@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Integrations\Tests\Unit\Models;
 
+use Illuminate\Support\Facades\Log;
 use Integrations\IntegrationManager;
 use Integrations\Models\Integration;
 use Integrations\Models\IntegrationWebhook;
@@ -152,6 +153,99 @@ class IntegrationWebhookTest extends TestCase
         $this->assertSame('POST', $request->getMethod());
         $this->assertSame(['id' => '42'], $request->query());
         $this->assertSame(['type' => 'invoice.paid'], $request->request->all());
+    }
+
+    public function test_to_request_parses_every_field_of_a_form_at_the_input_limit(): void
+    {
+        Log::spy();
+        $limit = $this->inputVarsLimit();
+
+        $request = $this->webhookFor(
+            payload: $this->encodedFields($limit),
+            headers: ['content-type' => ['application/x-www-form-urlencoded']],
+        )->toRequest();
+
+        $this->assertCount($limit, $request->request->all());
+        Log::shouldNotHaveReceived('warning');
+    }
+
+    public function test_to_request_keeps_the_fields_php_keeps_from_a_form_over_the_input_limit(): void
+    {
+        Log::spy();
+        $limit = $this->inputVarsLimit();
+        $payload = $this->encodedFields($limit + 1);
+
+        $request = $this->webhookFor(
+            payload: $payload,
+            headers: ['content-type' => ['application/x-www-form-urlencoded']],
+        )->toRequest();
+
+        $this->assertCount($limit, $request->request->all());
+        $this->assertNull($request->input('f'.($limit + 1)));
+        $this->assertSame($payload, $request->getContent());
+        Log::shouldHaveReceived('warning')->once();
+    }
+
+    public function test_to_request_keeps_the_query_fields_php_keeps_from_a_query_over_the_input_limit(): void
+    {
+        $limit = $this->inputVarsLimit();
+
+        $request = $this->webhookFor(payload: '', headers: [], method: 'GET', query: $this->encodedFields($limit + 1))->toRequest();
+
+        $this->assertCount($limit, $request->query());
+    }
+
+    public function test_to_request_drops_a_field_nested_deeper_than_php_allows_with_display_errors_off(): void
+    {
+        $webhook = $this->webhookFor(
+            payload: $this->nestedTooDeep().'&kept=1',
+            headers: ['content-type' => ['application/x-www-form-urlencoded']],
+        );
+
+        $request = $this->withDisplayErrorsOff(fn () => $webhook->toRequest());
+
+        $this->assertSame(['kept' => '1'], $request->request->all());
+    }
+
+    public function test_a_form_at_the_input_limit_fits(): void
+    {
+        $this->assertTrue($this->unsavedForm($this->encodedFields($this->inputVarsLimit()))->fitsPhpInputLimits());
+    }
+
+    public function test_a_form_over_the_input_limit_does_not_fit(): void
+    {
+        $this->assertFalse($this->unsavedForm($this->encodedFields($this->inputVarsLimit() + 1))->fitsPhpInputLimits());
+    }
+
+    public function test_a_form_nested_deeper_than_php_allows_does_not_fit_with_display_errors_off(): void
+    {
+        $webhook = $this->unsavedForm($this->nestedTooDeep());
+
+        $this->assertFalse($this->withDisplayErrorsOff(fn () => $webhook->fitsPhpInputLimits()));
+    }
+
+    public function test_empty_pairs_do_not_count_toward_the_input_limit(): void
+    {
+        $payload = $this->encodedFields($this->inputVarsLimit()).'&&&';
+
+        $this->assertTrue($this->unsavedForm($payload)->fitsPhpInputLimits());
+    }
+
+    public function test_a_query_over_the_input_limit_does_not_fit(): void
+    {
+        $webhook = new IntegrationWebhook(['method' => 'GET', 'query' => $this->encodedFields($this->inputVarsLimit() + 1), 'payload' => '', 'headers' => []]);
+
+        $this->assertFalse($webhook->fitsPhpInputLimits());
+    }
+
+    public function test_a_body_that_is_not_form_encoded_always_fits(): void
+    {
+        $webhook = new IntegrationWebhook([
+            'payload' => $this->encodedFields($this->inputVarsLimit() + 1),
+            'headers' => ['content-type' => ['text/plain']],
+        ]);
+
+        $this->assertTrue($webhook->fitsPhpInputLimits());
     }
 
     public function test_mark_processing(): void
@@ -537,6 +631,14 @@ class IntegrationWebhookTest extends TestCase
         ]);
 
         return IntegrationWebhook::query()->sole();
+    }
+
+    private function unsavedForm(string $payload): IntegrationWebhook
+    {
+        return new IntegrationWebhook([
+            'payload' => $payload,
+            'headers' => ['content-type' => ['application/x-www-form-urlencoded']],
+        ]);
     }
 
     private function webhook(string $deliveryId, string $status, int $attempts = 0): IntegrationWebhook

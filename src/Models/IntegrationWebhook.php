@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Integrations\Support\Config;
 use Symfony\Component\HttpFoundation\HeaderBag;
 
@@ -85,6 +86,30 @@ class IntegrationWebhook extends Model
      */
     public function toRequest(): Request
     {
+        [$request, $fits] = $this->rebuild();
+
+        if (! $fits) {
+            Log::warning("Webhook #{$this->id} exceeds PHP's input limits, so its handler gets only the fields that PHP kept.", [
+                'webhook_id' => $this->id,
+            ]);
+        }
+
+        return $request;
+    }
+
+    /**
+     * Reports whether PHP parses every query and form field within max_input_vars and max_input_nesting_level.
+     */
+    public function fitsPhpInputLimits(): bool
+    {
+        return $this->rebuild()[1];
+    }
+
+    /**
+     * @return array{Request, bool}
+     */
+    private function rebuild(): array
+    {
         $headers = new HeaderBag;
 
         foreach ($this->headers as $name => $values) {
@@ -93,16 +118,32 @@ class IntegrationWebhook extends Model
             }
         }
 
-        $request = Request::create(
-            uri: $this->query === null ? '/' : '/?'.$this->query,
-            method: $this->method,
-            parameters: $this->formFields($headers),
-            content: $this->payload,
-        );
+        $fits = true;
+
+        set_error_handler(static function (int $level, string $message) use (&$fits): bool {
+            if (! str_contains($message, 'Input variable')) {
+                return false;
+            }
+
+            $fits = false;
+
+            return true;
+        }, E_WARNING);
+
+        try {
+            $request = Request::create(
+                uri: $this->query === null ? '/' : '/?'.$this->query,
+                method: $this->method,
+                parameters: $this->formFields($headers),
+                content: $this->payload,
+            );
+        } finally {
+            restore_error_handler();
+        }
 
         $request->headers->replace($headers->all());
 
-        return $request;
+        return [$request, $fits];
     }
 
     /**

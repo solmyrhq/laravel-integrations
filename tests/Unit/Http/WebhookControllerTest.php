@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Integrations\Tests\Unit\Http;
 
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\TestResponse;
+use Integrations\Http\WebhookController;
 use Integrations\IntegrationManager;
 use Integrations\Jobs\ProcessWebhook;
 use Integrations\Models\Integration;
@@ -150,6 +153,66 @@ class WebhookControllerTest extends TestCase
         $this->assertSame(hash('xxh128', '{"event":"created"}'), IntegrationWebhook::query()->sole()->delivery_id);
     }
 
+    public function test_a_form_at_the_input_limit_is_queued_and_reaches_its_handler_whole(): void
+    {
+        Queue::fake();
+        Integration::create(['provider' => 'test', 'name' => 'Test']);
+        $limit = $this->inputVarsLimit();
+
+        $this->postForm($this->encodedFields($limit))->assertExactJson(['status' => 'queued']);
+
+        (new ProcessWebhook(IntegrationWebhook::query()->sole()->id))->handle();
+
+        $this->assertCount($limit, $this->provider->handledWebhookRequest?->request->all() ?? []);
+    }
+
+    public function test_a_form_over_the_input_limit_is_refused_and_not_stored(): void
+    {
+        Integration::create(['provider' => 'test', 'name' => 'Test']);
+
+        $this->postForm($this->encodedFields($this->inputVarsLimit() + 1))->assertStatus(413);
+
+        $this->assertSame(0, IntegrationWebhook::query()->count());
+    }
+
+    public function test_a_form_nested_deeper_than_php_allows_is_refused_and_not_stored_with_display_errors_off(): void
+    {
+        Integration::create(['provider' => 'test', 'name' => 'Test']);
+
+        $this->withDisplayErrorsOff(fn () => $this->postForm($this->nestedTooDeep()))->assertStatus(413);
+
+        $this->assertSame(0, IntegrationWebhook::query()->count());
+    }
+
+    public function test_a_form_encoded_get_body_over_the_input_limit_is_stored(): void
+    {
+        Integration::create(['provider' => 'test', 'name' => 'Test']);
+
+        $this->call('GET', '/integrations/test/webhook', server: [
+            'CONTENT_TYPE' => 'application/x-www-form-urlencoded',
+        ], content: $this->encodedFields($this->inputVarsLimit() + 1))->assertExactJson(['status' => 'queued']);
+
+        $this->assertSame(1, IntegrationWebhook::query()->count());
+    }
+
+    public function test_a_query_at_the_input_limit_is_queued(): void
+    {
+        Integration::create(['provider' => 'test', 'name' => 'Test']);
+
+        $this->getWithRawQuery($this->encodedFields($this->inputVarsLimit()))->assertExactJson(['status' => 'queued']);
+
+        $this->assertSame(1, IntegrationWebhook::query()->count());
+    }
+
+    public function test_a_query_over_the_input_limit_is_refused_and_not_stored(): void
+    {
+        Integration::create(['provider' => 'test', 'name' => 'Test']);
+
+        $this->getWithRawQuery($this->encodedFields($this->inputVarsLimit() + 1))->assertStatus(413);
+
+        $this->assertSame(0, IntegrationWebhook::query()->count());
+    }
+
     public function test_404_on_unknown_provider(): void
     {
         $response = $this->postJson('/integrations/unknown/webhook');
@@ -196,5 +259,24 @@ class WebhookControllerTest extends TestCase
         $response = $this->postJson("/integrations/test/{$integration->id}/webhook");
 
         $response->assertNotFound();
+    }
+
+    private function postForm(string $body): TestResponse
+    {
+        return $this->call('POST', '/integrations/test/webhook', server: [
+            'CONTENT_TYPE' => 'application/x-www-form-urlencoded',
+        ], content: $body);
+    }
+
+    /**
+     * Calls the controller with an unparsed QUERY_STRING. It skips the HTTP kernel because HandleCors builds the full
+     * URL, and Symfony's query normalisation would raise the max_input_vars warning before the route runs.
+     */
+    private function getWithRawQuery(string $query): TestResponse
+    {
+        $request = Request::create('/integrations/test/webhook');
+        $request->server->set('QUERY_STRING', $query);
+
+        return TestResponse::fromBaseResponse(app(WebhookController::class)->handle($request, 'test'));
     }
 }

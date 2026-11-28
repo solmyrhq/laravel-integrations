@@ -61,6 +61,41 @@ class ProcessWebhookTest extends TestCase
         $this->assertSame(0, $webhook->attempts);
     }
 
+    public function test_processes_a_form_at_the_input_limit_with_every_field(): void
+    {
+        $limit = $this->inputVarsLimit();
+        $webhook = $this->formWebhook($this->encodedFields($limit));
+
+        (new ProcessWebhook($webhook->id))->handle();
+
+        $this->assertSame('processed', $webhook->refresh()->status);
+        $this->assertCount($limit, $this->provider->handledWebhookRequest?->request->all() ?? []);
+    }
+
+    public function test_processes_a_stored_form_over_the_input_limit_with_the_fields_php_keeps(): void
+    {
+        $limit = $this->inputVarsLimit();
+        $webhook = $this->formWebhook($this->encodedFields($limit + 1));
+
+        (new ProcessWebhook($webhook->id))->handle();
+
+        $this->assertSame('processed', $webhook->refresh()->status);
+        $this->assertCount($limit, $this->provider->handledWebhookRequest?->request->all() ?? []);
+    }
+
+    private function formWebhook(string $payload): IntegrationWebhook
+    {
+        $integration = Integration::create(['provider' => 'test', 'name' => 'Test']);
+
+        return IntegrationWebhook::create([
+            'integration_id' => $integration->id,
+            'delivery_id' => 'form',
+            'payload' => $payload,
+            'headers' => ['content-type' => ['application/x-www-form-urlencoded']],
+            'status' => 'pending',
+        ]);
+    }
+
     private function webhook(string $provider, string $status): IntegrationWebhook
     {
         $integration = Integration::create(['provider' => $provider, 'name' => ucfirst($provider)]);

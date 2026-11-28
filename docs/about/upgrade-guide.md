@@ -4,11 +4,11 @@ This project follows [Semantic Versioning](https://semver.org/). Minor and patch
 
 ## 6.5 to the next release
 
-This release adds two columns to the webhooks table and changes how stored deliveries are rebuilt. No code change is needed in providers.
+This release adds two columns to the webhooks table, widens `payload` and changes how stored deliveries are rebuilt. No code change is needed in providers.
 
 ### Publish and run the migration
 
-Publish the new `0001_01_01_000003_add_method_and_query_to_integration_webhooks.php` migration with the same command used during installation:
+Publish the new `0001_01_01_000003_store_webhook_method_query_and_large_payloads.php` migration with the same command used during installation:
 
 ```bash
 php artisan vendor:publish --tag=integrations-migrations
@@ -20,6 +20,18 @@ The publish command copies only migration files the app does not have yet. You d
 Run the migration before any web server or queue worker runs the new code. `WebhookController` writes `method` and `query` for every delivery, so receiving a webhook fails until the columns exist.
 
 The migration adds `method` as a non-null string of up to 16 characters, defaulting to `POST`, and `query` as nullable text to the `{prefix}_webhooks` table. The default prefix is `integration`.
+
+It also changes `payload` to `longText`. On MySQL and MariaDB, the old `TEXT` column held only 65,535 bytes. A payload below the default 1 MB `webhook.max_payload_bytes` could pass the size check but fail to insert. The new column is `LONGTEXT` on those databases. On PostgreSQL and SQLite it remains `text`, which has no 65,535-byte cap. No `doctrine/dbal` dependency is needed for this change on the supported Laravel versions (11 to 13).
+
+Before rolling back this migration on MySQL or MariaDB, check for stored payloads larger than 65,535 bytes. The rollback changes `payload` back to `TEXT` and drops `method` and `query`. If any payload is too large for `TEXT`, the rollback can fail or truncate it, depending on strict mode.
+
+### Check PHP input limits
+
+The controller now returns `413` with `{"error": "Payload exceeds PHP input limits."}` and stores nothing when PHP reports that a query string or parsed form body exceeds `max_input_vars` (default 1000) or `max_input_nesting_level` (default 64). These limits apply independently of `webhook.max_payload_bytes`. With `display_errors` on, PHP silently drops over-nested fields, so the controller does not reject them. See [webhook input limits](/features/webhooks#queue-processing) for the form methods and the effect of Laravel's global middleware on query strings.
+
+Queued processing and replay no longer fail when rebuilding a stored row over these limits. The handler receives the fields PHP keeps: PHP stops at `max_input_vars` and drops fields nested too deeply. The full raw body stays available through `$request->getContent()`. The package logs a warning with the webhook ID when PHP reports a limit. With `display_errors` on, over-nested fields are dropped without a warning.
+
+Keep `max_input_vars` and `max_input_nesting_level` in step in the web server's and queue worker's php.ini files, usually PHP-FPM and CLI respectively. A row can be over a worker's limits if it was stored before the upgrade or accepted by a web server with higher limits. If you raise either setting, update both PHP configurations. These are per-directory PHP settings; `ini_set()` cannot raise them at run time.
 
 ### Check the effects on existing deliveries
 

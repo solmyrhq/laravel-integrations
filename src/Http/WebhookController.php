@@ -94,17 +94,23 @@ class WebhookController extends Controller
             $deliveryId = $provider->webhookDeliveryId($request) ?? $this->fallbackDeliveryId($method, $query, $content);
             $eventType = $provider->resolveWebhookEvent($request);
 
+            $webhook = new IntegrationWebhook([
+                'integration_id' => $integration->id,
+                'delivery_id' => $deliveryId,
+                'event_type' => $eventType,
+                'method' => $method,
+                'query' => $query,
+                'payload' => $content,
+                'headers' => $this->allHeaders($request),
+                'status' => 'pending',
+            ]);
+
+            if (! $webhook->fitsPhpInputLimits()) {
+                return new JsonResponse(['error' => 'Payload exceeds PHP input limits.'], 413);
+            }
+
             try {
-                $webhook = IntegrationWebhook::create([
-                    'integration_id' => $integration->id,
-                    'delivery_id' => $deliveryId,
-                    'event_type' => $eventType,
-                    'method' => $method,
-                    'query' => $query,
-                    'payload' => $content,
-                    'headers' => $this->allHeaders($request),
-                    'status' => 'pending',
-                ]);
+                $webhook->save();
             } catch (UniqueConstraintViolationException) {
                 return new JsonResponse(['status' => 'duplicate']);
             }

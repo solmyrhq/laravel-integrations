@@ -146,7 +146,8 @@ Stores each received webhook's HTTP method, raw query string, body and headers f
 
 | Method | Description |
 |--------|-------------|
-| `toRequest()` | Returns an `Illuminate\Http\Request` to `/` with the stored method, query string, body and headers. Parses form-encoded bodies into input for POST, PUT, DELETE, PATCH and QUERY. Used by queued processing and replay. See [replaying webhooks](/features/webhooks#replaying-webhooks). |
+| `toRequest()` | Returns an `Illuminate\Http\Request` to `/` with the stored method, query string, body and headers. Parses form-encoded bodies into input for POST, PUT, DELETE, PATCH and QUERY. If PHP reports an input limit, logs a warning with the webhook ID and returns the fields PHP keeps. The full raw body remains available through `$request->getContent()`. Used by queued processing and replay. See [replaying webhooks](/features/webhooks#replaying-webhooks). |
+| `fitsPhpInputLimits()` | Returns `false` if PHP warns that the query string or parsed form body exceeds `max_input_vars` or `max_input_nesting_level`; otherwise returns `true`. Used by the controller before storage. Does not save the model or log a warning. See [webhook input limits](/features/webhooks#queue-processing) for the form methods and the `display_errors` exception for nesting. |
 
 ## IntegrationSyncItem
 

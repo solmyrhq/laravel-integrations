@@ -90,6 +90,26 @@ class ReplayWebhookCommandTest extends TestCase
         $this->assertSame('invoice.paid', $request->input('type'));
     }
 
+    public function test_replays_a_form_at_the_input_limit_with_every_field(): void
+    {
+        $limit = $this->inputVarsLimit();
+        $webhook = $this->formWebhook($this->encodedFields($limit));
+
+        $this->artisan("integrations:replay-webhook {$webhook->id}")->assertSuccessful();
+
+        $this->assertCount($limit, $this->provider->handledWebhookRequest?->request->all() ?? []);
+    }
+
+    public function test_replays_a_stored_form_over_the_input_limit_with_the_fields_php_keeps(): void
+    {
+        $limit = $this->inputVarsLimit();
+        $webhook = $this->formWebhook($this->encodedFields($limit + 1));
+
+        $this->artisan("integrations:replay-webhook {$webhook->id}")->assertSuccessful();
+
+        $this->assertCount($limit, $this->provider->handledWebhookRequest?->request->all() ?? []);
+    }
+
     public function test_fails_on_missing_webhook(): void
     {
         $missingId = (int) DB::table('integration_webhooks')->max('id') + 1;
@@ -97,5 +117,18 @@ class ReplayWebhookCommandTest extends TestCase
         $this->artisan("integrations:replay-webhook {$missingId}")
             ->assertFailed()
             ->expectsOutputToContain('not found');
+    }
+
+    private function formWebhook(string $payload): IntegrationWebhook
+    {
+        $integration = Integration::create(['provider' => 'test', 'name' => 'Test']);
+
+        return IntegrationWebhook::create([
+            'integration_id' => $integration->id,
+            'delivery_id' => 'form',
+            'payload' => $payload,
+            'headers' => ['content-type' => ['application/x-www-form-urlencoded']],
+            'status' => 'processed',
+        ]);
     }
 }

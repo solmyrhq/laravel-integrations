@@ -119,6 +119,16 @@ All webhooks are processed asynchronously via the `ProcessWebhook` job:
 
 Payloads exceeding `webhook.max_payload_bytes` (default 1MB) are rejected with a 413 response.
 
+The controller also returns `413` with `{"error": "Payload exceeds PHP input limits."}` and stores nothing if PHP reports that the raw query string or form body exceeds `max_input_vars` (default 1000) or `max_input_nesting_level` (default 64). These limits are independent of the byte limit. A form with 1,001 short fields can exceed the default field limit while staying well below 1 MB.
+
+The check uses PHP's own parser. Query fields and form fields are checked separately. PHP splits fields on any character in `arg_separator.input`. Empty pairs, such as `&&` or a trailing `&`, do not count toward `max_input_vars`, but a pair with an empty name, such as `=1`, does. Exactly `max_input_vars` fields are accepted; one more is rejected.
+
+The form check applies only to `application/x-www-form-urlencoded` bodies for POST, PUT, DELETE, PATCH and QUERY. A GET body is never parsed or rejected for exceeding these input limits. PHP may already have truncated a live POST's parsed input, so the controller checks the raw body used for signature verification.
+
+PHP reports the nesting warning only with `display_errors` off, as in production. With `display_errors` on, PHP silently drops an over-nested field, so the controller does not reject it for that limit.
+
+In a stock Laravel 11+ app, a query string over `max_input_vars` can cause a 500 before the controller runs. The global `HandleCors` middleware reads the full URL, and Symfony parses the query string during normalisation. The controller's query check covers apps where the request reaches it, such as apps without that middleware.
+
 ## Replaying webhooks
 
 Stored webhooks can be replayed by their webhook ID:
@@ -132,6 +142,10 @@ The command runs the handler synchronously. It uses `IntegrationWebhook::toReque
 The controller stores the real HTTP method with `getRealMethod()`, before any method override is applied. A method override header is stored with the other headers and is available to the rebuilt request. The raw query string is stored exactly as received, or as null when empty. For a GET delivery, `$request->getMethod()` returns `GET` and `$request->query()` contains the stored query fields.
 
 If the stored Content-Type is `application/x-www-form-urlencoded`, `toRequest()` parses the body into input for POST, PUT, DELETE, PATCH and QUERY. The Content-Type match ignores case and parameters such as `; charset=UTF-8`. For example, a POST body of `type=invoice.paid` makes `$request->input('type')` return `invoice.paid`. A GET body is never parsed into input or query fields. The raw body remains available through `$request->getContent()`.
+
+If a stored query string or form body exceeds PHP's input limits, `toRequest()` returns the fields PHP keeps instead of throwing an input-limit exception. PHP stops at `max_input_vars` and drops fields nested beyond `max_input_nesting_level`. When PHP reports a limit, the package logs a warning with the webhook ID. With `display_errors` on, PHP drops over-nested fields without a warning.
+
+This can affect rows stored before the upgrade or accepted by a web server whose PHP limits are higher than the queue worker's. Keep both limits in step in the web server's and worker's php.ini files, usually PHP-FPM and CLI respectively. You cannot raise these per-directory settings with `ini_set()` at run time.
 
 Both paths call `resolveWebhookEvent()` on the rebuilt request and use `webhookHandlers()` to select a handler. A mapped event calls its handler. An event with no matching entry in a non-empty handler map is ignored. Otherwise, the provider's `handleWebhook()` is called. Replay does not verify the signature again or change the stored webhook's status.
 
