@@ -169,7 +169,9 @@ class WebhookController extends Controller
     {
         $headers = [];
 
-        foreach ($request->headers->all() as $key => $values) {
+        $named = array_filter($request->headers->all(), is_string(...), ARRAY_FILTER_USE_KEY);
+
+        foreach ($named as $key => $values) {
             $headers[$key] = array_values(array_filter($values, 'is_string'));
         }
 

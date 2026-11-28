@@ -6,6 +6,7 @@ namespace Integrations\Tests\Unit\Http;
 
 use Integrations\IntegrationManager;
 use Integrations\Models\Integration;
+use Integrations\Models\IntegrationWebhook;
 use Integrations\Tests\Fixtures\TestProvider;
 use Integrations\Tests\TestCase;
 
@@ -31,6 +32,24 @@ class WebhookControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertExactJson(['status' => 'queued']);
+    }
+
+    public function test_webhook_drops_headers_whose_names_are_integer_keys(): void
+    {
+        Integration::create(['provider' => 'test', 'name' => 'Test']);
+
+        $response = $this->call('POST', '/integrations/test/webhook', server: [
+            'HTTP_123' => 'numeric',
+            'HTTP_X_DELIVERY' => 'abc',
+            'CONTENT_TYPE' => 'application/json',
+        ], content: '{"event":"created"}');
+
+        $response->assertOk();
+        $response->assertExactJson(['status' => 'queued']);
+
+        $headers = IntegrationWebhook::query()->sole()->headers;
+        $this->assertSame([], array_filter(array_keys($headers), is_int(...)));
+        $this->assertSame(['abc'], $headers['x-delivery']);
     }
 
     public function test_404_on_unknown_provider(): void
