@@ -51,9 +51,17 @@ $client = new GitHubClient($integration);
 | `$client->comments()` | `->list($number, $callback)` | Iterate all comments on an issue. |
 | | `->since($since, $callback)` | Iterate the repository's issue and pull request comments updated since a timestamp, oldest updated first. Callback receives each comment's raw array. Unlike `issues()->since()`, does not skip PRs. Requires adapters 6.1.0 or later. |
 | | `->add($number, $body, $idempotencyKey?)` | Add a comment to an issue. Returns `?GitHubCommentData`. |
-| `$client->assets()` | `->download($url)` | Download an asset with token auth for GitHub-hosted URLs. |
+| `$client->assets()` | `->download($url)` | Download asset bytes as `?string`. With adapters 8.0.0 or later, uses the [shared download checks](/adapters/overview#downloading-files) and sends the integration token only to HTTPS GitHub origins. See [asset downloads](/adapters/github#asset-downloads). |
 
 All methods go through `Integration::request()` / `requestAs()` internally, so every API call is logged, health-tracked, and rate-limited. The provider implements `CustomizesRetry` so the core handles retry for GitHub SDK exceptions (rate limits, server errors, connection failures) with method-aware defaults (GET = 3 attempts, non-GET = 1).
+
+## Asset downloads
+
+Since adapters 8.0.0, `assets()->download($url)` uses `Integrations\Adapters\Http\PublicUrlFetcher`, outside the GitHub SDK. It adds `Authorization: Bearer <token>`, `Accept: application/octet-stream` and `X-GitHub-Api-Version: 2022-11-28` only when the initial URL uses HTTPS and its canonical host is `github.com`, `githubusercontent.com`, or a subdomain of either.
+
+The integration token is sent only to that initial HTTPS origin. A redirect to a different host or port, or to HTTP, does not receive it, even if the target is another GitHub host. An initial `http://` GitHub URL or a non-GitHub host is fetched without the integration token; a later redirect to HTTPS does not add it.
+
+Downloads use the [shared URL and address checks](/adapters/overview#urls-and-redirects) and a default limit of 50 MiB. See [download failures](/adapters/overview#size-limit-and-failures) for `DownloadTooLarge`, other exceptions and when `download()` returns `null`. See [HTTP client options](/adapters/overview#http-client-options) for the refused options, and [testing downloads](/testing/testing#testing-downloads) for HTTP and DNS fakes.
 
 ## Authenticated identity
 
@@ -93,7 +101,7 @@ Defaults: 5-minute sync interval, a 5,000-requests/hour rate limit (GitHub's aut
 
 ## Provider request IDs
 
-GitHub's `X-GitHub-Request-Id` is captured on `integration_requests.provider_request_id` for every call. Useful when filing issues against the SDK or [GitHub's own bug tracker](https://github.com/orgs/community/discussions). Asset downloads (raw `Http::` calls outside the SDK) capture the same header.
+GitHub's `X-GitHub-Request-Id` is captured on `integration_requests.provider_request_id` when present. Useful when filing issues against the SDK or [GitHub's own bug tracker](https://github.com/orgs/community/discussions). With adapters 8.0.0 or later, [asset downloads](/adapters/github#asset-downloads) use `PublicUrlFetcher` outside the SDK and capture the header from the final response.
 
 ## Idempotency
 

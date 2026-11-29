@@ -2,6 +2,45 @@
 
 This project follows [Semantic Versioning](https://semver.org/). Minor and patch releases will never contain breaking changes.
 
+## Adapters 7 to 8
+
+This section covers `pocketarc/laravel-integrations-adapters`, not the core package; adapters 8.0.0 requires `pocketarc/laravel-integrations` `^6.0` (6.0.0 up to, but excluding, 7.0.0).
+
+### 1. Check requirements
+
+Enable `ext-curl` and install `lib-curl >=7.59.0` in each web and worker environment. Update the adapters dependency to `^8.0` and run Composer to install it, including the new `symfony/polyfill-intl-idn` dependency (`^1.18`). Run `composer check-platform-reqs` in each deployment environment.
+
+### 2. Replace the removed trait
+
+Search your application and tests for `Integrations\Adapters\Concerns\ValidatesUrls` and `assertUrlNotPrivate()`. Remove the trait import and use, and replace the old check-then-fetch sequence with a single fetch:
+
+```php
+use Integrations\Adapters\Http\PublicUrlFetcher;
+
+$response = app(PublicUrlFetcher::class)->get($url);
+$bytes = $response->body();
+```
+
+`get($url, $headers = [], $timeout = 120)` returns a Laravel HTTP response. It checks and pins the connection itself; it is not a validation-only replacement for the removed protected static method. Remove unused trait references if the application no longer downloads URLs.
+
+### 3. Check download URLs and HTTP options
+
+Exercise asset and attachment downloads, including redirects, in a test or staging environment with `app.debug` set to `true`. Use representative URLs and the application's actual `Http::globalOptions()` settings. Read the exception message for the refused host, scheme or option; with debug off, check the reported exception and logs when `download()` returns `null`.
+
+Replace URLs containing a user name or password, escaped or invalid hosts, non-standard IPv4 forms or schemes other than HTTP(S). Downloads now require every resolved address to be global at every hop, with at most five redirects. Remove incompatible global client options such as `handler`, `curl`, `verify => false`, client certificates, cookies, query/body options and `debug`. Unknown options are refused too. Downloads bypass proxies. See [URL checks](/adapters/overview#urls-and-redirects) and the exact [HTTP client option policy](/adapters/overview#http-client-options).
+
+For authenticated GitHub assets, replace initial `http://` URLs with their HTTPS URLs. The integration token is now added only for an initial HTTPS GitHub URL and sent only to that origin. An HTTP URL remains unauthenticated even if it redirects to HTTPS. See [asset downloads](/adapters/github#asset-downloads).
+
+### 4. Set the download limit and handle failures
+
+Check whether existing downloads exceed the new 50 MiB limit. If needed, add `adapters.max_download_bytes` to the application's `config/integrations.php` as a positive PHP integer. Strings such as `'1000'` fall back to 52,428,800 bytes. See [adapter configuration](/reference/configuration#adapters).
+
+Handle `Integrations\Adapters\Http\DownloadTooLarge` when calling `PublicUrlFetcher` directly, or when testing `download()` with `app.debug` set to `true`. The exception covers an excessive `Content-Length` and a decoded body that grows past the limit. Otherwise, both adapter methods log and report the failure and return `null`; handle that result too. See [download failures](/adapters/overview#size-limit-and-failures).
+
+### 5. Bind DNS in download tests
+
+For tests using `Http::fake()` to exercise downloads, also bind a fake `Integrations\Adapters\Http\HostResolver`. HTTP fakes still work, but do not skip the earlier DNS lookup or global-address checks. Use the [test example](/testing/testing#testing-downloads), returning global addresses for every redirect host. Tests using only `IntegrationRequest::fake()` do not execute the download callback and need no resolver binding.
+
 ## 6.5 to 6.6
 
 This release adds two columns to the webhooks table, widens `payload` and changes how stored deliveries are rebuilt. No code change is needed in providers.
@@ -336,7 +375,7 @@ The rate strategy can only trip once `minimum_requests` (default 10) have landed
 
 ### 4. Custom providers: classify SDK failures (optional)
 
-Core reads Laravel/Guzzle/Symfony exceptions and duck-types the common SDK status accessors, so most providers need nothing. If your SDK signals failures in a way core can't see (a throttle that arrives as a generic 403, a connection error with no HTTP status), implement [`ClassifiesFailures`](/reference/contracts#classifiesfailures):
+Core reads Laravel/Guzzle/Symfony exceptions and duck-types the common SDK status accessors, so most providers need nothing. If your SDK signals failures in a way core can't see (a throttle that arrives as a generic 403, a connection error with no HTTP status), implement [`ClassifiesFailures`](/advanced/circuit-breaker#provider-classification):
 
 ```php
 use Integrations\Contracts\ClassifiesFailures;
