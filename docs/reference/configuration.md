@@ -13,6 +13,26 @@ php artisan vendor:publish --tag=integrations-config
 | `table_prefix` | `string` | `'integration'` | Prefix for all database tables |
 | `cache_prefix` | `string` | `'integrations'` | Prefix for all cache keys |
 
+## Adapters
+
+Read by `pocketarc/laravel-integrations-adapters` 8.0.0 or later, not by the core package.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `adapters.max_download_bytes` | `int` | `52428800` | Maximum bytes per download response (50 MiB). Refuses an excessive `Content-Length` and stops a decoded body that grows past the limit with `Integrations\Adapters\Http\DownloadTooLarge` |
+
+Only a PHP integer of at least `1` is accepted. An absent value, `null`, zero, negative integers, floats, booleans and strings (including `'1000'`) use the default. A body exactly at the limit is accepted.
+
+The core's published config does not contain this key. Add it under `adapters` in the application's `config/integrations.php`:
+
+```php
+'adapters' => [
+    'max_download_bytes' => 52_428_800,
+],
+```
+
+See [download limits and failures](/adapters/overview#size-limit-and-failures) for exception handling in the adapter methods.
+
 ## Webhook
 
 | Key | Type | Default | Description |

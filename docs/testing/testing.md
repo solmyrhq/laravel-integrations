@@ -161,6 +161,47 @@ $integration->request(endpoint: '/api/fail', method: 'GET', callback: fn () => H
 IntegrationRequest::stopFaking();
 ```
 
+## Testing downloads
+
+For application tests that only need download bytes, fake the URL endpoint with `IntegrationRequest::fake()`. The download callback, DNS resolution and HTTP transport do not run:
+
+```php
+IntegrationRequest::fake([
+    'https://files.example/asset.zip' => 'asset bytes',
+]);
+```
+
+To exercise the [GitHub asset](/adapters/github#asset-downloads) or [Zendesk attachment](/adapters/zendesk#attachment-downloads) download callback with adapters 8.0.0 or later, leave `IntegrationRequest::fake()` inactive and use `Http::fake()`. The fetcher's `Http::setHandler(new CurlHandler)` retains Laravel's fake middleware. It still resolves and checks the host before the fake HTTP response, however. Bind a fake `Integrations\Adapters\Http\HostResolver` to avoid real DNS lookups. Return global IP addresses; the address checks still run on fake answers.
+
+After creating a GitHub `$integration` with credentials and metadata, use this inside a Laravel test:
+
+```php
+use Illuminate\Support\Facades\Http;
+use Integrations\Adapters\GitHub\GitHubClient;
+use Integrations\Adapters\Http\HostResolver;
+
+$this->app->instance(HostResolver::class, new class implements HostResolver
+{
+    public function resolve(string $host): array
+    {
+        return $host === 'files.example' ? ['93.184.215.14'] : [];
+    }
+});
+
+config(['app.debug' => true]);
+
+$url = 'https://files.example/asset.zip';
+Http::preventStrayRequests();
+Http::fake([$url => Http::response('asset bytes')]);
+
+$client = new GitHubClient($integration);
+
+$this->assertSame('asset bytes', $client->assets()->download($url));
+Http::assertSentCount(1);
+```
+
+For Zendesk, use a configured `ZendeskClient` and call `$client->attachments()->download($url)` with the same resolver and HTTP fakes. When testing redirects, add every target host to the resolver and every target URL to the HTTP fake. Set `app.debug` to `true` when asserting download exceptions; otherwise the adapter logs and reports the failure and returns `null`. See the [shared download reference](/adapters/overview#downloading-files) for the checks that run before the HTTP response.
+
 ## Test helpers
 
 ### CreatesIntegration trait

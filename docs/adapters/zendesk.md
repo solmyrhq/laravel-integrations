@@ -55,10 +55,16 @@ $client = new ZendeskClient($integration);
 | | `->addInternalNote($ticketId, $body, $idempotencyKey?)` | Add an internal note (not visible to requester). Returns `?ZendeskCommentData`. |
 | `$client->users()` | `->get($userId)` | Get a single user. Returns `?ZendeskUserData`. |
 | | `->list($callback?)` | Iterate all users. Returns `Collection<ZendeskUserData>`. |
-| `$client->attachments()` | `->download($url)` | Download an attachment by content URL. |
+| `$client->attachments()` | `->download($url)` | Download attachment bytes by content URL as `?string`. With adapters 8.0.0 or later, uses the [shared download checks](/adapters/overview#downloading-files). See [attachment downloads](/adapters/zendesk#attachment-downloads). |
 | | `->freshUrl($ticketId, $attachmentId)` | Get a fresh (non-expired) content URL for an attachment. |
 
 All resource methods go through `Integration::request()` / `requestAs()` internally, so every API call is logged, health-tracked, and rate-limited. Retry is handled by the core with method-aware defaults (GET = 3 attempts, non-GET = 1). The Zendesk SDK wraps Guzzle exceptions, which the core detects via exception chain walking and respects `Retry-After` headers automatically.
+
+## Attachment downloads
+
+Since adapters 8.0.0, `attachments()->download($url)` uses `Integrations\Adapters\Http\PublicUrlFetcher`, outside the Zendesk SDK. It adds no credentials or headers of its own. Any application default headers follow the [shared header rules](/adapters/overview#headers-and-credentials).
+
+See the [shared download reference](/adapters/overview#downloading-files) for URL checks, redirects, size limits, exceptions and HTTP client options. For HTTP and DNS fakes, see [testing downloads](/testing/testing#testing-downloads).
 
 ## Authenticated identity
 
