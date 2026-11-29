@@ -80,26 +80,38 @@ class WebhookController extends Controller
         }
 
         $content = $request->getContent();
+        $query = $request->server->getString('QUERY_STRING');
 
-        if (mb_strlen($content, '8bit') > Config::webhookMaxPayloadBytes()) {
+        if (mb_strlen($content, '8bit') + mb_strlen($query, '8bit') > Config::webhookMaxPayloadBytes()) {
             return new JsonResponse(['error' => 'Payload too large.'], 413);
         }
+
+        $query = $query === '' ? null : $query;
 
         IntegrationContext::push($integration, 'webhook');
 
         try {
-            $deliveryId = $provider->webhookDeliveryId($request) ?? hash('xxh128', $content);
+            $method = $request->getRealMethod();
+            $deliveryId = $provider->webhookDeliveryId($request) ?? $this->fallbackDeliveryId($method, $query, $content);
             $eventType = $provider->resolveWebhookEvent($request);
 
+            $webhook = new IntegrationWebhook([
+                'integration_id' => $integration->id,
+                'delivery_id' => $deliveryId,
+                'event_type' => $eventType,
+                'method' => $method,
+                'query' => $query,
+                'payload' => $content,
+                'headers' => $this->allHeaders($request),
+                'status' => 'pending',
+            ]);
+
+            if (! $webhook->fitsPhpInputLimits()) {
+                return new JsonResponse(['error' => 'Payload exceeds PHP input limits.'], 413);
+            }
+
             try {
-                $webhook = IntegrationWebhook::create([
-                    'integration_id' => $integration->id,
-                    'delivery_id' => $deliveryId,
-                    'event_type' => $eventType,
-                    'payload' => $content,
-                    'headers' => $this->allHeaders($request),
-                    'status' => 'pending',
-                ]);
+                $webhook->save();
             } catch (UniqueConstraintViolationException) {
                 return new JsonResponse(['status' => 'duplicate']);
             }
@@ -163,13 +175,27 @@ class WebhookController extends Controller
     }
 
     /**
+     * Builds a delivery ID from the method, query string and body, for a provider that supplies none.
+     */
+    private function fallbackDeliveryId(string $method, ?string $query, string $content): string
+    {
+        if ($method === 'POST' && $query === null) {
+            return hash('xxh128', $content);
+        }
+
+        return $method.':'.hash('xxh128', ($query ?? '')."\n".$content);
+    }
+
+    /**
      * @return array<string, list<string>>
      */
     private function allHeaders(Request $request): array
     {
         $headers = [];
 
-        foreach ($request->headers->all() as $key => $values) {
+        $named = array_filter($request->headers->all(), is_string(...), ARRAY_FILTER_USE_KEY);
+
+        foreach ($named as $key => $values) {
             $headers[$key] = array_values(array_filter($values, 'is_string'));
         }
 

@@ -95,7 +95,7 @@ Generic always fires first. An unrecognised `RecordType` (a future Postmark addi
 | `PostmarkSubscriptionChangeReceived`   | `PostmarkSubscriptionChangeWebhookData`     | `SubscriptionChange`  |
 | `PostmarkInboundReceived`              | `PostmarkInboundWebhookData`                | `Inbound`             |
 
-`webhookDeliveryId()` returns null so the core deduplicates on a payload hash; using just `MessageID` would collapse legitimate distinct events for the same message (multiple opens, multiple clicks).
+`webhookDeliveryId()` returns null, so the core uses its [fallback delivery ID](/features/webhooks#deduplication). For a POST with no query string, this is a hash of the body. Other deliveries also include the HTTP method and raw query string. Using just `MessageID` would collapse distinct events for the same message, such as multiple opens or clicks.
 
 ## Resources
 

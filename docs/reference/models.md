@@ -134,13 +134,24 @@ Maps external provider IDs to internal Eloquent models.
 
 ## IntegrationWebhook
 
-Stores received webhook payloads for audit and replay.
+Stores each received webhook's HTTP method, raw query string, body and headers for audit and replay. `method` holds the real HTTP method before any method override and defaults to `POST`. `query` is null when the query string is empty. Rebuilding a request does not change the raw string on the model's `query` attribute. See the [webhooks table](/reference/database-schema#integration-webhooks).
 
 ### Relationships
 
 | Relationship | Type | Target |
 |-------------|------|--------|
 | `integration()` | belongsTo | `Integration` |
+
+### Methods
+
+| Method | Description |
+|--------|-------------|
+| `toRequest()` | Returns an `Illuminate\Http\Request` to `/` with the stored method, query string, body and headers. Parses form-encoded bodies into input for POST, PUT, DELETE, PATCH and QUERY. If PHP reports an input limit, logs a warning with the webhook ID and returns the fields PHP keeps. A query parsing warning also triggers the `QUERY_STRING` rewrite described below. The full raw body remains available through `$request->getContent()`. Used by queued processing and replay. See [replaying webhooks](/features/webhooks#replaying-webhooks). |
+| `fitsPhpInputLimits()` | Returns `false` if PHP warns that the query string or parsed form body exceeds `max_input_vars` or `max_input_nesting_level`; otherwise returns `true`. Used by the controller before storage. Does not save the model or log a warning. See [webhook input limits](/features/webhooks#queue-processing) for the form methods and the `display_errors` exception for nesting. |
+
+When PHP reports an input-limit warning during query parsing, `toRequest()` replaces the rebuilt request's server `QUERY_STRING` with `http_build_query($request->query->all(), '', '&', PHP_QUERY_RFC3986)`. `getQueryString()` and `fullUrl()` then use the query fields PHP kept without raising an input-limit `ErrorException`. A warning from only the form body does not trigger the rewrite. Without a query parsing warning, the server `QUERY_STRING` keeps the stored raw string.
+
+Symfony's `getQueryString()` always normalises the server query string: it parses it, sorts the keys and re-encodes with RFC 3986. It returns null for an empty result. `fullUrl()` uses that normalised query. The original raw string remains on the model's `query` attribute.
 
 ## IntegrationSyncItem
 

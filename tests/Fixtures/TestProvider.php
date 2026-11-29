@@ -42,6 +42,8 @@ class TestProvider implements HandlesWebhooks, HasHealthCheck, HasOAuth2, HasSch
 
     public bool $webhookVerified = true;
 
+    public ?Request $handledWebhookRequest = null;
+
     /** @var array<string, mixed> */
     public array $exchangeCodeResult = ['access_token' => 'new-token', 'token_expires_at' => '2099-01-01T00:00:00Z'];
 
@@ -97,6 +99,8 @@ class TestProvider implements HandlesWebhooks, HasHealthCheck, HasOAuth2, HasSch
 
     public function handleWebhook(Integration $integration, Request $request): mixed
     {
+        $this->handledWebhookRequest = $request;
+
         return ['handled' => true];
     }
 

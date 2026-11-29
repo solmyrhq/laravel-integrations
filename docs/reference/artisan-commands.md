@@ -234,7 +234,7 @@ Re-dispatch a stored webhook payload.
 php artisan integrations:replay-webhook {webhookId}
 ```
 
-Reconstructs the request from stored data and re-dispatches it through `handleWebhook()`.
+Rebuilds the request with `IntegrationWebhook::toRequest()` from the stored HTTP method, raw query string, body and headers. Form-encoded bodies are parsed into input for POST, PUT, DELETE, PATCH and QUERY. If the stored query string or form body exceeds PHP's input limits, uses the fields PHP keeps. The full raw body remains available through `$request->getContent()`. Logs a warning with the webhook ID when PHP reports a limit. Runs event routing and the selected handler synchronously. Does not verify the signature again or change the stored webhook's status. See [replaying webhooks](/features/webhooks#replaying-webhooks) for the input-limit details.
 
 ## make:integration-provider
 

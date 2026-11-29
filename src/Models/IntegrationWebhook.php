@@ -8,14 +8,19 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Integrations\Support\Config;
+use Symfony\Component\HttpFoundation\HeaderBag;
 
 /**
  * @property int $id
  * @property int $integration_id
  * @property string $delivery_id
  * @property string|null $event_type
+ * @property string $method
+ * @property string|null $query
  * @property string $payload
  * @property array<string, mixed> $headers
  * @property string $status
@@ -45,6 +50,12 @@ class IntegrationWebhook extends Model
     /** @var array<string> */
     protected $guarded = [];
 
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'method' => 'POST',
+        'query' => null,
+    ];
+
     #[\Override]
     public function getTable(): string
     {
@@ -68,6 +79,116 @@ class IntegrationWebhook extends Model
     public function integration(): BelongsTo
     {
         return $this->belongsTo(Integration::class);
+    }
+
+    /**
+     * Rebuilds the delivery as a request to `/` with its stored method, query string, payload and headers.
+     */
+    public function toRequest(): Request
+    {
+        [$request, $fits] = $this->rebuild();
+
+        if (! $fits) {
+            Log::warning("Webhook #{$this->id} exceeds PHP's input limits, so its handler gets only the fields that PHP kept.", [
+                'webhook_id' => $this->id,
+            ]);
+        }
+
+        return $request;
+    }
+
+    /**
+     * Reports whether PHP parses every query and form field within max_input_vars and max_input_nesting_level.
+     */
+    public function fitsPhpInputLimits(): bool
+    {
+        return $this->rebuild()[1];
+    }
+
+    /**
+     * @return array{Request, bool}
+     */
+    private function rebuild(): array
+    {
+        $headers = new HeaderBag;
+
+        foreach ($this->headers as $name => $values) {
+            if (is_array($values)) {
+                $headers->set($name, array_values(array_filter($values, is_string(...))));
+            }
+        }
+
+        [$fields, $formFits] = self::parseWithinInputLimits(fn (): array => $this->formFields($headers));
+
+        [$request, $queryFits] = self::parseWithinInputLimits(fn (): Request => Request::create(
+            uri: $this->query === null ? '/' : '/?'.$this->query,
+            method: $this->method,
+            parameters: $fields,
+            content: $this->payload,
+        ));
+
+        if (! $queryFits) {
+            $request->server->set('QUERY_STRING', http_build_query($request->query->all(), '', '&', PHP_QUERY_RFC3986));
+        }
+
+        $request->headers->replace($headers->all());
+
+        return [$request, $formFits && $queryFits];
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $parse
+     *
+     * @param-immediately-invoked-callable $parse
+     *
+     * @return array{T, bool}
+     */
+    private static function parseWithinInputLimits(callable $parse): array
+    {
+        $fits = true;
+        $previous = null;
+
+        $previous = set_error_handler(static function (int $level, string $message, string $file = '', int $line = 0) use (&$fits, &$previous): bool {
+            if ($level === E_WARNING && str_contains($message, 'Input variable')) {
+                $fits = false;
+
+                return true;
+            }
+
+            return is_callable($previous) && $previous($level, $message, $file, $line) !== false;
+        });
+
+        try {
+            $result = $parse();
+        } finally {
+            restore_error_handler();
+        }
+
+        return [$result, $fits];
+    }
+
+    /**
+     * Returns the fields of a form-encoded payload, or [] for a method whose live request would not parse its body.
+     *
+     * @return array<array-key, mixed>
+     */
+    private function formFields(HeaderBag $headers): array
+    {
+        if (! in_array($this->method, ['POST', 'PUT', 'DELETE', 'PATCH', 'QUERY'], true)) {
+            return [];
+        }
+
+        $mimeType = mb_strtolower(trim(explode(';', $headers->get('content-type') ?? '', 2)[0]));
+
+        if ($mimeType !== 'application/x-www-form-urlencoded') {
+            return [];
+        }
+
+        parse_str($this->payload, $fields);
+
+        return $fields;
     }
 
     private ?int $claimedAttempt = null;

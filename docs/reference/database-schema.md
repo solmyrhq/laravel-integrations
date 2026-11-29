@@ -156,9 +156,11 @@ Webhook audit trail.
 |--------|------|-------------|
 | `id` | bigint (PK) | Auto-incrementing ID |
 | `integration_id` | bigint (FK) | Parent integration |
-| `delivery_id` | string | Deduplication key |
+| `delivery_id` | string | Provider delivery ID, or a [fallback ID](/features/webhooks#deduplication) derived from the HTTP method, raw query string and body |
 | `event_type` | string (nullable) | Resolved event type |
-| `payload` | text | Full webhook payload |
+| `method` | string(16) | Real HTTP method before any method override. Not null; defaults to `POST` |
+| `query` | longtext (nullable) | Raw query string exactly as received. Null when empty |
+| `payload` | longtext | Full raw webhook body. Its byte length plus the raw query string's byte length must not exceed `webhook.max_payload_bytes` at ingestion |
 | `headers` | json | Request headers |
 | `status` | string | `pending`, `processing`, `processed`, `failed` |
 | `attempts` | unsigned smallint | Number of times a job has claimed this webhook. A failed webhook is not retried once this reaches `webhook.max_attempts` |
@@ -167,3 +169,5 @@ Webhook audit trail.
 | `timestamps` | | `created_at`, `updated_at` |
 
 Unique constraint on `(integration_id, delivery_id)`. Indexed on `(integration_id, created_at)`, and on `(status, updated_at)` for the queries in `integrations:recover-webhooks`.
+
+`payload` and `query` use Laravel's `longText` type: `LONGTEXT` on MySQL and MariaDB (up to 4,294,967,295 bytes per column), and `text` on PostgreSQL and SQLite. PostgreSQL and SQLite do not have MySQL's 65,535-byte `TEXT` cap. The configured `webhook.max_payload_bytes` limits the combined byte length of the raw body and raw query string that the controller accepts, including GET deliveries.

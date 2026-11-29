@@ -2,6 +2,57 @@
 
 This project follows [Semantic Versioning](https://semver.org/). Minor and patch releases will never contain breaking changes.
 
+## 6.5 to the next release
+
+This release adds two columns to the webhooks table, widens `payload` and changes how stored deliveries are rebuilt. No code change is needed in providers.
+
+### Publish and run the migration
+
+Publish the new `0001_01_01_000003_store_webhook_method_query_and_large_payloads.php` migration with the same command used during installation:
+
+```bash
+php artisan vendor:publish --tag=integrations-migrations
+php artisan migrate
+```
+
+The publish command copies only migration files the app does not have yet. You do not need to publish or run the existing migrations again.
+
+Run the migration before any web server or queue worker runs the new code. `WebhookController` writes `method` and `query` for every delivery, so receiving a webhook fails until the columns exist.
+
+The migration adds `method` as a non-null string of up to 16 characters, defaulting to `POST`, and `query` as nullable `longText` to the `{prefix}_webhooks` table. The default prefix is `integration`.
+
+It also changes `payload` to `longText`. On MySQL and MariaDB, the old `payload` column was `TEXT` and held only 65,535 bytes. A payload below the default 1 MB `webhook.max_payload_bytes` could pass the size check but fail to insert. Both `payload` and `query` use `LONGTEXT` on those databases. They use `text` on PostgreSQL and SQLite, which have no 65,535-byte cap. No `doctrine/dbal` dependency is needed for this change on the supported Laravel versions (11 to 13).
+
+Before rolling back this migration on MySQL or MariaDB, check for stored payloads larger than 65,535 bytes. The rollback changes `payload` back to `TEXT` and drops `method` and `query`, including their stored values. If any payload is too large for `TEXT`, the rollback can fail or truncate it, depending on strict mode.
+
+### Check the combined byte limit
+
+`webhook.max_payload_bytes` now covers the combined byte length of the raw body and raw query string. The default remains 1,048,576 bytes. After signature verification, the controller returns `413` with `{"error": "Payload too large."}` and stores nothing when the total exceeds the limit. Check whether your providers send deliveries whose body and query string together exceed your configured limit, including GET deliveries.
+
+### Check PHP input limits
+
+The controller now returns `413` with `{"error": "Payload exceeds PHP input limits."}` and stores nothing when PHP reports that a query string or parsed form body exceeds `max_input_vars` (default 1000) or `max_input_nesting_level` (default 64). These limits apply independently of `webhook.max_payload_bytes`. With `display_errors` on, PHP silently drops over-nested fields, so the controller does not reject them. See [webhook input limits](/features/webhooks#queue-processing) for the form methods and the effect of Laravel's global middleware on query strings.
+
+Queued processing and replay no longer fail when rebuilding a stored row over these limits. The handler receives the fields PHP keeps: PHP stops at `max_input_vars` and drops fields nested too deeply. The full raw body stays available through `$request->getContent()`. The package logs a warning with the webhook ID when PHP reports a limit. With `display_errors` on, over-nested fields are dropped without a warning.
+
+If PHP reports an input-limit warning while parsing the stored query string, the rebuilt request's server `QUERY_STRING` is replaced with the query fields PHP kept, re-encoded with RFC 3986. `getQueryString()` and `fullUrl()` then use those fields without raising an input-limit `ErrorException`. A warning from only the form body does not trigger this rewrite. Without a query parsing warning, the server `QUERY_STRING` keeps the stored raw string.
+
+`getQueryString()` always normalises the server query string by parsing it, sorting the keys and re-encoding with RFC 3986. `fullUrl()` uses that normalised query. Read the model's `query` attribute if you need the original raw string; rebuilding does not change it.
+
+Keep `max_input_vars` and `max_input_nesting_level` in step in the web server's and queue worker's php.ini files, usually PHP-FPM and CLI respectively. A row can be over a worker's limits if it was stored before the upgrade or accepted by a web server with higher limits. If you raise either setting, update both PHP configurations. These are per-directory PHP settings; `ini_set()` cannot raise them at run time.
+
+### Check the effects on existing deliveries
+
+Rows stored before the upgrade get `method` = `POST` and `query` = null. The original method and query string were never stored. If an old GET delivery is replayed or processed after the upgrade, it is rebuilt as a POST with no query string.
+
+When a provider's `webhookDeliveryId()` returns null, [deduplication](/features/webhooks#deduplication) uses a fallback delivery ID. A POST with no query string keeps `hash('xxh128', $body)`, so a redelivery is still deduplicated against its row from before the upgrade. A GET or a POST with a query string gets a different fallback ID after the upgrade. If it was stored before the upgrade without a provider delivery ID, a redelivery is processed again.
+
+### Check handlers that read request headers
+
+Queued processing and replay now use only the stored headers. They no longer add Symfony's default `host: localhost`, `user-agent: Symfony`, `accept`, `accept-language`, `accept-charset` or POST `content-type: application/x-www-form-urlencoded` headers. If a handler relied on one of these defaults, update it to handle the header being absent. A header stored with the delivery is still available.
+
+Replay now restores the header arrays stored by the controller. It previously skipped them, while queued processing already restored them. Both paths now rebuild the request from its stored method, query string, body and headers. They also parse form-encoded bodies into input for POST, PUT, DELETE, PATCH and QUERY. See [replaying webhooks](/features/webhooks#replaying-webhooks).
+
 ## 6.4 to 6.5
 
 You do not need to change your code for 6.5 unless your tests extend `IntegrationTestCase`.
