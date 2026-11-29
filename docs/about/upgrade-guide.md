@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org/). Minor and patch releases will never contain breaking changes.
 
-## 6.5 to the next release
+## 6.5 to 6.6
 
 This release adds two columns to the webhooks table, widens `payload` and changes how stored deliveries are rebuilt. No code change is needed in providers.
 

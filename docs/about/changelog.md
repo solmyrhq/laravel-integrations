@@ -2,9 +2,9 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 6.6.0
 
-This release adds `method` and a nullable `longText` `query` column to the webhooks table and widens `payload` to `longText`. On an existing deployment, publish and run the new migration before any web server or queue worker runs the new code. See the [upgrade guide](/about/upgrade-guide#_6-5-to-the-next-release) for the steps and the effects on existing deliveries.
+This release adds `method` and a nullable `longText` `query` column to the webhooks table and widens `payload` to `longText`. On an existing deployment, publish and run the new migration before any web server or queue worker runs the new code. See the [upgrade guide](/about/upgrade-guide#_6-5-to-6-6) for the steps and the effects on existing deliveries.
 
 - Fix: [`integrations:replay-webhook`](/reference/artisan-commands#integrations-replay-webhook) restores the headers stored with the delivery. It previously restored only string values, but the controller stores each header as an array of values, so replay skipped those headers. Queued processing already restored the stored header arrays. Both paths now use [`IntegrationWebhook::toRequest()`](/reference/models#integrationwebhook).
 - Fix: queued processing and replay parse form-encoded bodies into the request's input. A handler can now read a field such as `$request->input('type')` when the stored Content-Type is `application/x-www-form-urlencoded`. Previously, the form input was empty, so event routing based on a form field could miss its handler. The Content-Type match ignores case and parameters such as `; charset=UTF-8`. Only POST, PUT, DELETE, PATCH and QUERY bodies are parsed. A GET body is never parsed. See [replaying webhooks](/features/webhooks#replaying-webhooks).

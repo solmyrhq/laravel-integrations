@@ -153,7 +153,7 @@ This can affect rows stored before the upgrade or accepted by a web server whose
 
 Both paths call `resolveWebhookEvent()` on the rebuilt request and use `webhookHandlers()` to select a handler. A mapped event calls its handler. An event with no matching entry in a non-empty handler map is ignored. Otherwise, the provider's `handleWebhook()` is called. Replay does not verify the signature again or change the stored webhook's status.
 
-Deliveries stored before the method and query columns were added are rebuilt as POST requests with no query string. See the [upgrade guide](/about/upgrade-guide#_6-5-to-the-next-release).
+Deliveries stored before the method and query columns were added are rebuilt as POST requests with no query string. See the [upgrade guide](/about/upgrade-guide#_6-5-to-6-6).
 
 ## Recovering stranded webhooks
 
