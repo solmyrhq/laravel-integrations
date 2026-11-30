@@ -1,3 +1,7 @@
+---
+description: "Listen for package events such as IntegrationHealthChanged and SyncItemFailed. See when the package dispatches each one and which properties it has."
+---
+
 # Events
 
 All events live in the `Integrations\Events` namespace and use Laravel's `Dispatchable` trait.

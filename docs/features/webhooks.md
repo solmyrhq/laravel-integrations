@@ -1,3 +1,7 @@
+---
+description: "Receive webhooks at /integrations/{provider}/webhook. The package verifies the signature, skips duplicates, and processes each delivery on a queue."
+---
+
 # Webhooks
 
 Providers implement the `HandlesWebhooks` interface to receive inbound webhooks with signature verification, event routing, and deduplication.

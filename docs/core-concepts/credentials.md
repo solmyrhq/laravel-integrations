@@ -1,3 +1,7 @@
+---
+description: "Credentials are encrypted at rest by a model cast, and metadata is stored as plain JSON. Add a Spatie Data class to read either as a typed object."
+---
+
 # Credentials & metadata
 
 Integrations store two sets of data: **credentials** (encrypted at rest) and **metadata** (plain JSON).

@@ -1,3 +1,7 @@
+---
+description: "List sensitive request and response fields in dot notation, and the package replaces them with [REDACTED] before it writes the body to the database."
+---
+
 # Data redaction
 
 Providers handling sensitive data can declare fields to redact before persistence by implementing the `RedactsRequestData` interface.

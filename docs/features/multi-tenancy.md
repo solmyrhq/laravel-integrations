@@ -1,3 +1,7 @@
+---
+description: "Give each integration a polymorphic owner, such as a team, and list a tenant's integrations with ownedBy(). The owner columns are optional."
+---
+
 # Multi-tenancy
 
 The `Integration` model has optional polymorphic `owner_type`/`owner_id` columns for multi-tenant setups.

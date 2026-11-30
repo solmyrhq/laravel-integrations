@@ -1,3 +1,7 @@
+---
+description: "Fake integration requests as you would with Http::fake(), with no API calls or database writes, then assert which endpoints your code called."
+---
+
 # Testing
 
 A testing fake follows the `Http::fake()` pattern, with no real API calls and no database writes.

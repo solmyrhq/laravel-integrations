@@ -1,3 +1,7 @@
+---
+description: "Look up the methods and return types of each provider interface: the required IntegrationProvider and optional ones such as HasOAuth2."
+---
+
 # Contracts reference
 
 All contracts live in the `Integrations\Contracts` namespace.

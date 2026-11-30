@@ -1,3 +1,7 @@
+---
+description: "You write a provider class for each external service and store its credentials on an integration record. Requires PHP 8.2+ and Laravel 11 to 13."
+---
+
 # Introduction
 
 If you're integrating with third-party APIs, you've probably dealt with the same problems over and over: where do credentials live, how do you log requests, what happens when the API goes down, how do you retry safely without hammering their rate limits?

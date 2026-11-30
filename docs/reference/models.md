@@ -1,3 +1,7 @@
+---
+description: "Look up the methods and query scopes on Integration and its related models, such as upsertByExternalId() and the failed() log scope."
+---
+
 # Models
 
 All models live in the `Integrations\Models` namespace.

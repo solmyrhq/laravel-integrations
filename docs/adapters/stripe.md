@@ -1,3 +1,7 @@
+---
+description: "Create payment intents, save cards and charge them off-session with the Stripe adapter. Pass an idempotency key, and Stripe dedupes the call too."
+---
+
 # Stripe adapter
 
 Wraps the [stripe/stripe-php](https://github.com/stripe/stripe-php) SDK. Covers payment intents (including saving cards and off-session charges), setup intents, payment methods, refunds, charges, customers, disputes, events, and webhook endpoints. Methods return Stripe's native typed objects (`\Stripe\Refund`, `\Stripe\PaymentIntent`, etc.), or `\Stripe\Collection<T>` for list endpoints.

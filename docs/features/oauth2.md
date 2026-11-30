@@ -1,3 +1,7 @@
+---
+description: "Implement HasOAuth2 to get authorize, callback and revoke routes. getAccessToken() refreshes an expiring token under a cache lock."
+---
+
 # OAuth2
 
 OAuth2 authorization with automatic token refresh is built in. Providers implement the `HasOAuth2` interface.

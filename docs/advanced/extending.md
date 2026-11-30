@@ -1,3 +1,7 @@
+---
+description: "Listen to the package's events to page on-call when an integration starts failing, and query its tables to build a monitoring dashboard."
+---
+
 # Extending
 
 ## Programmatic registration

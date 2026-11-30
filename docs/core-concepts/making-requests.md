@@ -1,3 +1,7 @@
+---
+description: "Wrap any HTTP or SDK call in the fluent at() builder. Chain as() for a typed Data response, and withCache() or withAttempts() to tune each request."
+---
+
 # Making requests
 
 Requests run through a fluent builder rooted at `at($endpoint)`. The builder wraps your API call with logging, caching, rate limiting, retries, and health tracking.

@@ -1,3 +1,7 @@
+---
+description: "Make your first API call through Laravel Integrations in four steps, using a GitHub provider whose token is encrypted at rest."
+---
+
 # Quick start
 
 Four steps to get from zero to making API requests through the integration layer.
