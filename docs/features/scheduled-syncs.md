@@ -1,3 +1,7 @@
+---
+description: "Schedule one command to run each provider's sync as queued per-item jobs. The package moves the cursor only past items whose listeners finished."
+---
+
 # Scheduled syncs
 
 Providers that implement `HasScheduledSync` get automated sync scheduling with health-aware backoff. The framework owns the hard parts: it wraps each synced item in a queued job, tracks per-item completion, and only advances the cursor past items whose listeners finished.

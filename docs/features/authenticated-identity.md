@@ -1,3 +1,7 @@
+---
+description: "Call authenticatedUser() to find the account behind an integration's credentials. Pass cacheFor to skip the live call on a hot path."
+---
+
 # Authenticated identity
 
 Ask which account an integration's credentials authenticate as (the principal behind the token) without a provider-specific call. A provider opts in by implementing `IdentifiesAuthenticatedUser`, and the package adds caching, resilience, and a CLI surface on top.

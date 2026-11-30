@@ -1,3 +1,7 @@
+---
+description: "Wrap a third-party SDK in an adapter that follows the official conventions, and auto-register it so composer require is the only setup step."
+---
+
 # Building adapters
 
 This guide covers the conventions used by the official adapters. Follow these patterns whether you're contributing to the official adapters package or building your own.

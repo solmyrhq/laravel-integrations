@@ -1,3 +1,7 @@
+---
+description: "Read Zendesk tickets and users, add comments or internal notes, and sync tickets every 5 minutes through the Incremental Tickets API."
+---
+
 # Zendesk adapter
 
 Wraps the [zendesk/zendesk_api_client_php](https://github.com/zendesk/zendesk_api_client_php) SDK. Focused on tickets, users, and comments.

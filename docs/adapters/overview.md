@@ -1,3 +1,7 @@
+---
+description: "Install one Composer package to get ready-made GitHub, Zendesk, Stripe and Postmark adapters. Their API calls are logged and retried."
+---
+
 # Adapters
 
 Adapters wrap third-party SDKs and implement the core package's contracts. Install one and you get a working integration with logging, retries, rate limiting, and health tracking out of the box.

@@ -1,3 +1,7 @@
+---
+description: "Create, close and comment on GitHub issues from Laravel, and sync issues on a 5-minute schedule within GitHub's 5,000-requests-per-hour limit."
+---
+
 # GitHub adapter
 
 Wraps the [knplabs/github-api](https://github.com/KnpLabs/php-github-api) SDK. Currently focused on issues (not PRs, releases, etc.).

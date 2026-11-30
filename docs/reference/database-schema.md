@@ -1,3 +1,7 @@
+---
+description: "See every column and index in the tables the package creates, including the unique keys used for ID mapping and webhook deduplication."
+---
+
 # Database schema
 
 The package creates several tables with a configurable prefix (default: `integration`). Publish and run migrations with:

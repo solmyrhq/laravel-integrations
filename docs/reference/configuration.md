@@ -1,3 +1,7 @@
+---
+description: "Look up the type and default of every key in config/integrations.php, such as the 90-day retention for request logs."
+---
+
 # Configuration reference
 
 Full reference for `config/integrations.php`. Publish with:

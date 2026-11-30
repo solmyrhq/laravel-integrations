@@ -1,3 +1,7 @@
+---
+description: "Link external provider IDs to your Eloquent models. upsertByExternalId() looks up, creates or updates, and maps a record in one locked call."
+---
+
 # ID mapping
 
 Track the relationship between external provider IDs and your internal models.

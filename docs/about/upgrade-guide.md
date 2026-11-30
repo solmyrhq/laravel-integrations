@@ -1,3 +1,7 @@
+---
+description: "Upgrade Laravel Integrations from 2.x to the latest release, with the migrations to add and before-and-after code for each breaking change."
+---
+
 # Upgrade guide
 
 This project follows [Semantic Versioning](https://semver.org/). Minor and patch releases will never contain breaking changes.

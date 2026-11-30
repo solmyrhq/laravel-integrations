@@ -1,3 +1,7 @@
+---
+description: "Tag a write with withIdempotencyKey() so it runs at most once. On a repeat call, the package throws IdempotencyConflict with the first response."
+---
+
 # Idempotency
 
 Idempotency keys protect against duplicate writes. Tag a call with a key, and the package guarantees the work runs at most once for that `(integration, key)` pair: a second call with the same key throws `IdempotencyConflict` instead of running the closure again.

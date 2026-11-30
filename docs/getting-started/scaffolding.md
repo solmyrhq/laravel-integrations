@@ -1,3 +1,7 @@
+---
+description: "Generate a provider class with make:integration-provider. Pass --sync, --oauth or other flags to include stubs for each optional interface."
+---
+
 # Scaffolding providers
 
 The `make:integration-provider` Artisan command generates a provider class with the interfaces you need.

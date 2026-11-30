@@ -1,3 +1,7 @@
+---
+description: "Read what changed in each Laravel Integrations release since 1.0.0, including why each fix was needed and which releases add database columns."
+---
+
 # Changelog
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org/).

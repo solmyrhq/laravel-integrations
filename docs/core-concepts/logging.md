@@ -1,3 +1,7 @@
+---
+description: "The package stores the request, response and duration of every API call. Log syncs and other business operations yourself with logOperation()."
+---
+
 # Logging
 
 There are two logging layers: request-level logging (automatic) and operation-level logging (explicit).

@@ -1,3 +1,7 @@
+---
+description: "Implement CustomizesRetry to choose which of an SDK's exceptions the package retries and how long it waits, such as until GitHub's rate-limit reset."
+---
+
 # Custom retry logic
 
 For SDKs that throw custom exceptions not wrapping Guzzle (e.g. GitHub's `ApiLimitExceedException`, Twilio's rate limit exceptions), the `CustomizesRetry` interface lets the provider define retry semantics for its own exceptions.

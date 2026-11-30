@@ -1,3 +1,7 @@
+---
+description: "Cache successful API responses with withCache(), and serve the expired copy if the live call fails. Requests with sensitive fields aren't cached."
+---
+
 # Response caching
 
 Pass `cacheFor` to cache successful responses. Subsequent identical requests (matched by endpoint + method + request data hash) return the cached response without executing the callback.

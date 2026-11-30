@@ -2,15 +2,42 @@ import { defineConfig } from "vitepress";
 import llmstxt from "vitepress-plugin-llms";
 import { copyOrDownloadAsMarkdownButtons } from "vitepress-plugin-llms";
 
+const hostname = "https://integrations.pocketarc.com";
+
+function pageUrl(page: string): string {
+  const path = page.replace(/(^|\/)index\.md$/, "$1").replace(/\.md$/, "");
+
+  return `${hostname}/${path}`;
+}
+
 export default defineConfig({
   title: "Laravel Integrations",
   description:
-    "API integrations without the boilerplate. Credentials, logging, retries, rate limiting, health monitoring, OAuth2, webhooks, and sync scheduling for Laravel.",
+    "A Laravel package for third-party APIs. Write one provider class per service, and every call through it is logged, retried and rate limited.",
 
   lastUpdated: true,
   cleanUrls: true,
 
   srcExclude: ["**/README.md"],
+
+  sitemap: {
+    hostname,
+  },
+
+  transformHead({ page, pageData, title, description }) {
+    if (pageData.isNotFound) {
+      return;
+    }
+
+    const url = pageUrl(page);
+
+    return [
+      ["link", { rel: "canonical", href: url }],
+      ["meta", { property: "og:url", content: url }],
+      ["meta", { property: "og:title", content: title }],
+      ["meta", { property: "og:description", content: description }],
+    ];
+  },
 
   markdown: {
     config(md) {
@@ -19,26 +46,15 @@ export default defineConfig({
   },
 
   head: [
-    // ["link", { rel: "icon", href: "/favicon.ico" }],
+    ["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],
+    ["link", { rel: "icon", href: "/favicon.ico", sizes: "32x32" }],
+    ["link", { rel: "apple-touch-icon", href: "/apple-touch-icon.png" }],
     ["meta", { name: "author", content: "Bruno Moreira" }],
 
     // OpenGraph
     ["meta", { property: "og:type", content: "website" }],
     ["meta", { property: "og:site_name", content: "Laravel Integrations" }],
-    [
-      "meta",
-      { property: "og:title", content: "Laravel Integrations" },
-    ],
-    [
-      "meta",
-      {
-        property: "og:description",
-        content:
-          "API integrations without the boilerplate. Credentials, logging, retries, rate limiting, health monitoring, OAuth2, webhooks, and sync scheduling for Laravel.",
-      },
-    ],
-
-    ["meta", { property: "og:image", content: "https://integrations.pocketarc.com/og-image.png" }],
+    ["meta", { property: "og:image", content: `${hostname}/og-image.png` }],
 
     // Twitter/X card
     ["meta", { name: "twitter:card", content: "summary_large_image" }],
@@ -177,7 +193,7 @@ export default defineConfig({
     socialLinks: [
       {
         icon: "github",
-        link: "https://github.com/pocketarc/laravel-integrations",
+        link: "https://github.com/solmyrhq/laravel-integrations",
       },
       {
         icon: "x",
@@ -191,7 +207,7 @@ export default defineConfig({
 
     editLink: {
       pattern:
-        "https://github.com/pocketarc/laravel-integrations/edit/main/docs/:path",
+        "https://github.com/solmyrhq/laravel-integrations/edit/main/docs/:path",
       text: "Edit this page on GitHub",
     },
 
@@ -205,7 +221,7 @@ export default defineConfig({
   vite: {
     plugins: [
       llmstxt({
-        domain: "https://integrations.pocketarc.com",
+        domain: hostname,
       }),
     ],
   },

@@ -1,3 +1,7 @@
+---
+description: "Send Laravel mail with the Postmark token from an integration record instead of .env, and listen for a typed event per webhook record type."
+---
+
 # Postmark adapter
 
 Wraps the [wildbit/postmark-php](https://github.com/ActiveCampaign/postmark-php) SDK. Three jobs: bridges Postmark credentials into Laravel's mail config so `Mail::send()` works without `.env` tokens; ingests Postmark webhooks with both a catch-all event and one typed event per `RecordType`; covers the bounces, suppressions, messages, server-stats, and webhook-endpoint APIs.

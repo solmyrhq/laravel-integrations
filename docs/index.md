@@ -1,5 +1,6 @@
 ---
 layout: home
+description: "A Laravel package for third-party APIs. Write one provider class per service, and every call through it is logged, retried and rate limited."
 
 hero:
   name: Laravel Integrations

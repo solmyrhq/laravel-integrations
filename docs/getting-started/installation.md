@@ -1,3 +1,7 @@
+---
+description: "Install the package with Composer, then publish and run its migrations. Schedule three Artisan commands if you use syncs or webhook recovery."
+---
+
 # Installation
 
 ## Install the package

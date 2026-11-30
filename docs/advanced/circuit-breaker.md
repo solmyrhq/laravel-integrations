@@ -1,3 +1,7 @@
+---
+description: "Stop sending requests to an API that keeps failing. The circuit breaker opens on 5xx errors and timeouts, and you can force it open or closed."
+---
+
 # Circuit breaker
 
 When an integration's upstream starts failing (the API is down, the network is partitioned, requests are timing out), the breaker stops sending requests until things look healthy again. The motivation is "don't hammer a broken dependency": queued jobs that retry every minute will pile up requests that all fail, generate noise in logs, and (depending on the upstream) potentially degrade things further.

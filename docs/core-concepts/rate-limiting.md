@@ -1,3 +1,7 @@
+---
+description: "Declare a provider's API budget over a fixed or sliding window. When a sync item hits the limit, the package puts it back on the queue."
+---
+
 # Rate limiting
 
 Each integration has a cache-based request counter. A provider declares its limit through [`DeclaresRateLimit::defaultRateLimit()`](/reference/contracts#declaresratelimit), returning a `RateLimit` value object, or `null` for no limit. The budget is a transport property of the upstream, separate from scheduled sync, so a request-only provider can declare one on its own. `HasScheduledSync` extends `DeclaresRateLimit`, so a sync provider satisfies it without a second interface.

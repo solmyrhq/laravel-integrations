@@ -1,3 +1,7 @@
+---
+description: "Publish the SendHealthNotification listener and register it with your own recipients to get alerts when an integration's health status changes."
+---
+
 # Health notifications
 
 The package includes a `SendHealthNotification` listener that dispatches an `IntegrationHealthStatusNotification` when health status changes.

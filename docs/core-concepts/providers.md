@@ -1,3 +1,7 @@
+---
+description: "Write a provider class for each external service, register it in config, and implement optional interfaces such as HasOAuth2 to add capabilities."
+---
+
 # Providers
 
 A provider defines how your app talks to an external service. Every provider must implement the `IntegrationProvider` interface. Optional interfaces add capabilities like OAuth2, sync scheduling, webhooks, and more.

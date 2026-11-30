@@ -1,3 +1,7 @@
+---
+description: "By default, a GET request gets three attempts on a transient error and other methods get one. Throw RetryableException to force a retry."
+---
+
 # Retries
 
 GET requests default to 3 attempts (1 original + up to 2 retries) on transient errors. Non-GET requests default to 1 attempt (no retries). Override per-request with `maxAttempts`.
