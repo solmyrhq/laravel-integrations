@@ -1,5 +1,5 @@
 ---
-description: "By default, a GET request gets three attempts on a transient error and other methods get one. Throw RetryableException to force a retry."
+description: "By default, a GET request gets three attempts on transient errors and other requests get one. Throw RetryableException to mark an error as retryable."
 ---
 
 # Retries
