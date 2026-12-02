@@ -13,7 +13,7 @@ function pageUrl(page: string): string {
 export default defineConfig({
   title: "Laravel Integrations",
   description:
-    "A Laravel package for third-party APIs. Write one provider class per service, and every call through it is logged, retried and rate limited.",
+    "Laravel Integrations stores encrypted API credentials per connection. Write a provider class to wrap calls to each external service.",
 
   lastUpdated: true,
   cleanUrls: true,
@@ -27,6 +27,14 @@ export default defineConfig({
   transformHead({ page, pageData, title, description }) {
     if (pageData.isNotFound) {
       return;
+    }
+
+    const ownDescription = pageData.frontmatter.description;
+
+    if (typeof ownDescription !== "string" || ownDescription.trim() === "") {
+      throw new Error(
+        `${page} has no description in its frontmatter. Without one, search results and link previews for this page show the site's description. Add a "description:" line to the frontmatter. Write a description of this page in less than 150 characters.`,
+      );
     }
 
     const url = pageUrl(page);
@@ -73,6 +81,8 @@ export default defineConfig({
   ],
 
   themeConfig: {
+    logo: { src: "/favicon.svg", alt: "" },
+
     nav: [
       { text: "Guide", link: "/getting-started/introduction" },
       { text: "Reference", link: "/reference/contracts" },

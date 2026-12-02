@@ -1,5 +1,5 @@
 ---
-description: "See every column and index in the tables the package creates, including the unique keys used for ID mapping and webhook deduplication."
+description: "Look up database columns and indexes, including the unique constraints for ID mappings and webhook deliveries."
 ---
 
 # Database schema

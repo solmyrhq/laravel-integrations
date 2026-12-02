@@ -1,5 +1,5 @@
 ---
-description: "Look up each Artisan command the package adds and its options, including integrations:install, which prompts for an integration's credentials."
+description: "Look up Artisan command options, including integrations:install, which prompts for an integration's credentials."
 ---
 
 # Artisan commands

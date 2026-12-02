@@ -1,5 +1,5 @@
 ---
-description: "Upgrade Laravel Integrations from 2.x to the latest release, with the migrations to add and before-and-after code for each breaking change."
+description: "Upgrade Laravel Integrations and its adapters using migration steps and before-and-after examples for breaking changes."
 ---
 
 # Upgrade guide

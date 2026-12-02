@@ -1,5 +1,5 @@
 ---
-description: "Read what changed in each Laravel Integrations release since 1.0.0, including why each fix was needed and which releases add database columns."
+description: "Read Laravel Integrations release notes for changes that affect existing apps, including fixes and required database migrations."
 ---
 
 # Changelog

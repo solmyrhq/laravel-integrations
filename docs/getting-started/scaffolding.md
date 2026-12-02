@@ -1,5 +1,5 @@
 ---
-description: "Generate a provider class with make:integration-provider. Pass --sync, --oauth or other flags to include stubs for each optional interface."
+description: "Generate a provider with make:integration-provider. Use --sync to include scheduled sync methods in the generated class."
 ---
 
 # Scaffolding providers

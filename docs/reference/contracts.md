@@ -1,5 +1,5 @@
 ---
-description: "Look up the methods and return types of each provider interface: the required IntegrationProvider and optional ones such as HasOAuth2."
+description: "Look up provider interface methods and return types, including IntegrationProvider and the optional HasOAuth2 contract."
 ---
 
 # Contracts reference

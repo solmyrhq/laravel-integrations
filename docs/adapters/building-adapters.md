@@ -1,5 +1,5 @@
 ---
-description: "Wrap a third-party SDK in an adapter that follows the official conventions, and auto-register it so composer require is the only setup step."
+description: "Build an SDK adapter whose resource methods use the integration request builder. Register provider defaults with registerDefaults()."
 ---
 
 # Building adapters

@@ -1,5 +1,5 @@
 ---
-description: "You write a provider class for each external service and store its credentials on an integration record. Requires PHP 8.2+ and Laravel 11 to 13."
+description: "You write a provider class for each external service and store its credentials on an integration record."
 ---
 
 # Introduction

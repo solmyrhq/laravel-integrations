@@ -1,5 +1,5 @@
 ---
-description: "Cache successful API responses with withCache(), and serve the expired copy if the live call fails. Requests with sensitive fields aren't cached."
+description: "Cache successful API responses with withCache(). Set serveStale: true to use an expired response when the live call fails."
 ---
 
 # Response caching

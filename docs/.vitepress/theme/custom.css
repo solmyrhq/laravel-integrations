@@ -39,3 +39,10 @@
 .inline-svg mask rect[fill="#000"] {
   fill: #000 !important;
 }
+
+/* Undo the default theme's translate(-32px, -32px) on the hero image, which lifts the logo 32px above the middle of the text column. */
+@media (min-width: 960px) {
+  .VPHero.has-image .image-container {
+    transform: none;
+  }
+}

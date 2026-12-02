@@ -1,5 +1,5 @@
 ---
-description: "Stop sending requests to an API that keeps failing. The circuit breaker opens on 5xx errors and timeouts, and you can force it open or closed."
+description: "Configure a circuit breaker to pause API calls after upstream failures cross a threshold, then allow one probe after cooldown."
 ---
 
 # Circuit breaker

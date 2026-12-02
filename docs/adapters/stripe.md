@@ -1,5 +1,5 @@
 ---
-description: "Create payment intents, save cards and charge them off-session with the Stripe adapter. Pass an idempotency key, and Stripe dedupes the call too."
+description: "Save cards and charge them off-session with the Stripe adapter for Laravel Integrations."
 ---
 
 # Stripe adapter
