@@ -1,5 +1,5 @@
 ---
-description: "Wrap any HTTP or SDK call in the fluent at() builder. Chain as() for a typed Data response, and withCache() or withAttempts() to tune each request."
+description: "Wrap HTTP or SDK calls with at()->get(). Chain as() with a Spatie Data class to receive typed responses."
 ---
 
 # Making requests

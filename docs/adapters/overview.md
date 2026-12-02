@@ -1,5 +1,5 @@
 ---
-description: "Install one Composer package to get ready-made GitHub, Zendesk, Stripe and Postmark adapters. Their API calls are logged and retried."
+description: "Install pocketarc/laravel-integrations-adapters to wrap supported SDK calls in Laravel Integrations' request pipeline."
 ---
 
 # Adapters

@@ -1,5 +1,5 @@
 ---
-description: "Schedule one command to run each provider's sync as queued per-item jobs. The package moves the cursor only past items whose listeners finished."
+description: "Schedule integrations:sync to queue each provider's sync items. The cursor advances after all items succeed or are skipped."
 ---
 
 # Scheduled syncs

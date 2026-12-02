@@ -1,5 +1,5 @@
 ---
-description: "Tag a write with withIdempotencyKey() so it runs at most once. On a repeat call, the package throws IdempotencyConflict with the first response."
+description: "Supply a stable key with withIdempotencyKey() to detect duplicate writes. Reusing a reserved key throws IdempotencyConflict."
 ---
 
 # Idempotency

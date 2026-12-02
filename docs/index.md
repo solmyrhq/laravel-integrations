@@ -1,11 +1,14 @@
 ---
 layout: home
-description: "A Laravel package for third-party APIs. Write one provider class per service, and every call through it is logged, retried and rate limited."
+description: "Laravel Integrations stores encrypted API credentials per connection. Write a provider class to wrap calls to each external service."
 
 hero:
   name: Laravel Integrations
   text: API integrations without the boilerplate
   tagline: Credentials, logging, retries, rate limiting, health monitoring, OAuth2, webhooks, and sync scheduling. Handled.
+  image:
+    src: /favicon.svg
+    alt: ""
   actions:
     - theme: brand
       text: Get Started

@@ -1,5 +1,5 @@
 ---
-description: "Send Laravel mail with the Postmark token from an integration record instead of .env, and listen for a typed event per webhook record type."
+description: "The Postmark adapter configures Laravel's mailer from a single active integration. Use useForMail() to select among several integrations."
 ---
 
 # Postmark adapter

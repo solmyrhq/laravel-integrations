@@ -1,5 +1,5 @@
 ---
-description: "The package stores the request, response and duration of every API call. Log syncs and other business operations yourself with logOperation()."
+description: "API calls through an integration are logged automatically. Use logOperation() to record business operations separately."
 ---
 
 # Logging

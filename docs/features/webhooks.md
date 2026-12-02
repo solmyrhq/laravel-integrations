@@ -1,5 +1,5 @@
 ---
-description: "Receive webhooks at /integrations/{provider}/webhook. The package verifies the signature, skips duplicates, and processes each delivery on a queue."
+description: "Receive webhooks at /integrations/{provider}/webhook. Duplicate deliveries are detected before another processing job is queued."
 ---
 
 # Webhooks

@@ -1,5 +1,5 @@
 ---
-description: "Read Zendesk tickets and users, add comments or internal notes, and sync tickets every 5 minutes through the Incremental Tickets API."
+description: "Sync Zendesk tickets through the Incremental Tickets API. Each ticket's sync event includes the requester's user data when available."
 ---
 
 # Zendesk adapter

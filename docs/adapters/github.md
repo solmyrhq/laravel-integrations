@@ -1,5 +1,5 @@
 ---
-description: "Create, close and comment on GitHub issues from Laravel, and sync issues on a 5-minute schedule within GitHub's 5,000-requests-per-hour limit."
+description: "Sync GitHub issues through queued per-item jobs. Incremental runs use a 1-hour cursor overlap to catch updates between runs."
 ---
 
 # GitHub adapter
