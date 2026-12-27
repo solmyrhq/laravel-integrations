@@ -139,7 +139,7 @@ class PendingRequest
     {
         return function () use ($method, $url): Response {
             $response = match (true) {
-                mb_strtoupper($method) === 'GET' => Http::get($url, $this->queryParameters()),
+                mb_strtoupper($method) === 'GET' => $this->sendGet($url),
                 is_array($this->requestData) => Http::send($method, $url, ['json' => $this->requestData]),
                 is_string($this->requestData) => Http::send($method, $url, ['body' => $this->requestData]),
                 default => Http::send($method, $url),
@@ -151,15 +151,12 @@ class PendingRequest
         };
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function queryParameters(): array
+    private function sendGet(string $url): Response
     {
-        if (is_array($this->requestData)) {
-            return $this->requestData;
+        if (! is_array($this->requestData) || $this->requestData === []) {
+            return Http::get($url);
         }
 
-        return [];
+        return Http::get($url, $this->requestData);
     }
 }
