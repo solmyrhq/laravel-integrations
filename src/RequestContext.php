@@ -56,6 +56,8 @@ final class RequestContext
 
     private ?int $retryAfterSeconds = null;
 
+    private ?int $retryOfId = null;
+
     public function __construct(
         public readonly ?string $idempotencyKey = null,
     ) {
@@ -112,6 +114,28 @@ final class RequestContext
     public function retryAfterSeconds(): ?int
     {
         return $this->retryAfterSeconds;
+    }
+
+    /**
+     * The ID of the IntegrationRequest that the next saved attempt is a retry
+     * of, or null if it is not a retry.
+     *
+     * @internal Called by RequestExecutor.
+     */
+    public function retryOfId(): ?int
+    {
+        return $this->retryOfId;
+    }
+
+    /**
+     * Set the request that later attempts are retries of. Only the first ID is
+     * kept: every retry links to the original, not to the previous attempt.
+     *
+     * @internal Called by RequestExecutor.
+     */
+    public function linkRetriesTo(?int $requestId): void
+    {
+        $this->retryOfId ??= $requestId;
     }
 
     /**

@@ -30,24 +30,24 @@ use RuntimeException;
 use Spatie\LaravelData\Data;
 use Throwable;
 
-final class RequestExecutor
+/**
+ * Requests on one instance can nest, so per-request state belongs in
+ * RequestContext, not in a property.
+ */
+final readonly class RequestExecutor
 {
     use ResolvesRetries;
 
-    private ?int $lastCreatedRequestId = null;
+    private RequestCache $cache;
 
-    private readonly RequestCache $cache;
+    private RateLimiter $rateLimiter;
 
-    private readonly RateLimiter $rateLimiter;
+    private CircuitBreaker $circuitBreaker;
 
-    private readonly CircuitBreaker $circuitBreaker;
-
-    private readonly IdempotencyKeyManager $idempotencyKeys;
-
-    private ?RequestContext $context = null;
+    private IdempotencyKeyManager $idempotencyKeys;
 
     public function __construct(
-        private readonly Integration $integration,
+        private Integration $integration,
     ) {
         $this->cache = new RequestCache($integration);
         $this->rateLimiter = new RateLimiter($integration);
@@ -94,19 +94,16 @@ final class RequestExecutor
             }
         }
 
-        $this->context = new RequestContext($idempotencyKey);
+        $context = new RequestContext($idempotencyKey);
+        $context->linkRetriesTo($retryOfId);
 
-        try {
-            return $this->idempotencyKeys->around(
-                $idempotencyKey,
-                fn () => $this->requestWithRetries(
-                    $endpoint, $method, $responseClass, $callback, $relatedTo,
-                    $encodedRequestData, $cacheFor, $serveStale, $maxAttempts, $retryOfId,
-                ),
-            );
-        } finally {
-            $this->context = null;
-        }
+        return $this->idempotencyKeys->around(
+            $idempotencyKey,
+            fn () => $this->requestWithRetries(
+                $context, $endpoint, $method, $responseClass, $callback, $relatedTo,
+                $encodedRequestData, $cacheFor, $serveStale, $maxAttempts,
+            ),
+        );
     }
 
     /**
@@ -116,6 +113,7 @@ final class RequestExecutor
      * @param  (Closure(): mixed)|(Closure(RequestContext): mixed)  $callback
      */
     private function requestWithRetries(
+        RequestContext $context,
         string $endpoint,
         string $method,
         ?string $responseClass,
@@ -125,12 +123,7 @@ final class RequestExecutor
         ?CarbonInterface $cacheFor,
         bool $serveStale,
         int $maxAttempts,
-        ?int $retryOfId = null,
     ): mixed {
-        $firstRequestId = $retryOfId;
-
-        $this->lastCreatedRequestId = null;
-
         $callbackAcceptsContext = $this->callbackAcceptsContext($callback);
 
         for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
@@ -145,13 +138,10 @@ final class RequestExecutor
                 $this->rateLimiter->enforce();
 
                 return $this->executeRequest(
-                    $endpoint, $method, $responseClass, $callback, $callbackAcceptsContext, $relatedTo,
-                    $encodedRequestData, $cacheFor, $allowStale,
-                    retryOfId: $firstRequestId,
+                    $context, $endpoint, $method, $responseClass, $callback, $callbackAcceptsContext,
+                    $relatedTo, $encodedRequestData, $cacheFor, $allowStale,
                 );
             } catch (Throwable $e) {
-                $firstRequestId ??= $this->lastCreatedRequestId;
-
                 $shouldRetry = $this->shouldRetry($e, $attempt, $maxAttempts);
 
                 if (! $shouldRetry) {
@@ -161,7 +151,7 @@ final class RequestExecutor
                 $delayMs = $this->resolveRetryDelay($e, $attempt);
 
                 usleep($delayMs * 1000);
-                $this->context?->resetResponseMetadata();
+                $context->resetResponseMetadata();
             }
         }
 
@@ -175,6 +165,7 @@ final class RequestExecutor
      * @param  (Closure(): mixed)|(Closure(RequestContext): mixed)  $callback
      */
     private function executeRequest(
+        RequestContext $context,
         string $endpoint,
         string $method,
         ?string $responseClass,
@@ -184,7 +175,6 @@ final class RequestExecutor
         ?string $encodedRequestData,
         ?CarbonInterface $cacheFor,
         bool $serveStale,
-        ?int $retryOfId = null,
     ): mixed {
         $startTime = microtime(true);
         $responseSuccess = false;
@@ -193,11 +183,8 @@ final class RequestExecutor
         $failureClass = null;
 
         try {
-            $raw = $this->invokeCallback($callback, $callbackAcceptsContext);
-
-            if ($this->context !== null) {
-                $this->rateLimiter->recordUsage($this->context);
-            }
+            $raw = $this->invokeCallback($context, $callback, $callbackAcceptsContext);
+            $this->rateLimiter->recordUsage($context);
 
             [$responseCode, $responseData, $parsed] = ResponseHelper::normalize($raw);
             $result = $this->convertResponse($parsed, $responseClass, $endpoint, $cacheFor);
@@ -207,19 +194,18 @@ final class RequestExecutor
             $this->circuitBreaker->recordFailure($failureClass);
 
             [$responseCode, $error, $result] = $this->handleRequestError(
-                $e, $failureClass, $startTime, $endpoint, $method, $responseClass, $encodedRequestData,
-                $retryOfId, $relatedTo, $responseData, $cacheFor, $serveStale,
+                $context, $e, $failureClass, $startTime, $endpoint, $method, $responseClass, $encodedRequestData,
+                $relatedTo, $responseData, $cacheFor, $serveStale,
             );
         }
 
         $durationMs = (int) ((microtime(true) - $startTime) * 1_000);
 
         $request = $this->persistRequest(
-            $endpoint, $method, $encodedRequestData, $retryOfId,
+            $context, $endpoint, $method, $encodedRequestData,
             $relatedTo, $responseCode, $responseData, $responseSuccess,
             $error, $failureClass, $durationMs, $cacheFor,
         );
-        $this->lastCreatedRequestId = self::requestId($request);
 
         if ($responseSuccess) {
             $this->circuitBreaker->recordSuccess();
@@ -252,17 +238,9 @@ final class RequestExecutor
      *
      * @param  (Closure(): mixed)|(Closure(RequestContext): mixed)  $callback
      */
-    private function invokeCallback(Closure $callback, bool $callbackAcceptsContext): mixed
+    private function invokeCallback(RequestContext $context, Closure $callback, bool $callbackAcceptsContext): mixed
     {
-        $context = $this->context;
         $arguments = self::callbackArguments($context, $callbackAcceptsContext);
-
-        if ($context === null) {
-            // Defensive: requestWithRetries is only reachable through
-            // execute(), which always assigns $this->context first. If we
-            // got here without one, something has gone wrong upstream.
-            return $callback(...$arguments);
-        }
 
         // Save and restore so a closure that nests another integration call
         // doesn't clobber the outer context when the inner call unwinds.
@@ -279,24 +257,13 @@ final class RequestExecutor
     /**
      * @return list<RequestContext>
      */
-    private static function callbackArguments(?RequestContext $context, bool $callbackAcceptsContext): array
+    private static function callbackArguments(RequestContext $context, bool $callbackAcceptsContext): array
     {
-        if ($context === null || ! $callbackAcceptsContext) {
+        if (! $callbackAcceptsContext) {
             return [];
         }
 
         return [$context];
-    }
-
-    private static function requestId(IntegrationRequest $request): ?int
-    {
-        $key = $request->getKey();
-
-        if (! is_int($key)) {
-            return null;
-        }
-
-        return $key;
     }
 
     /**
@@ -308,6 +275,7 @@ final class RequestExecutor
      * @throws Throwable
      */
     private function handleRequestError(
+        RequestContext $context,
         Throwable $e,
         FailureClass $failureClass,
         float $startTime,
@@ -315,7 +283,6 @@ final class RequestExecutor
         string $method,
         ?string $responseClass,
         ?string $encodedRequestData,
-        ?int $retryOfId,
         ?Model $relatedTo,
         ?string $responseData,
         ?CarbonInterface $cacheFor,
@@ -341,11 +308,10 @@ final class RequestExecutor
             $durationMs = (int) ((microtime(true) - $startTime) * 1_000);
 
             $request = $this->persistRequest(
-                $endpoint, $method, $encodedRequestData, $retryOfId,
+                $context, $endpoint, $method, $encodedRequestData,
                 $relatedTo, $responseCode, $responseData, false,
                 $error, $failureClass, $durationMs, $cacheFor,
             );
-            $this->lastCreatedRequestId = self::requestId($request);
 
             RequestFailed::dispatch($this->integration, $request);
 
@@ -359,10 +325,10 @@ final class RequestExecutor
      * @param  array<string, mixed>|null  $error
      */
     private function persistRequest(
+        RequestContext $context,
         string $endpoint,
         string $method,
         ?string $requestData,
-        ?int $retryOfId,
         ?Model $relatedTo,
         ?int $responseCode,
         ?string $responseData,
@@ -391,6 +357,7 @@ final class RequestExecutor
         }
 
         $responseData = $this->limitStoredResponseBody(
+            $context,
             $responseData,
             $endpoint,
             $method,
@@ -408,9 +375,9 @@ final class RequestExecutor
             'method' => $method,
             'request_data' => RequestCache::storedRequestData($requestData),
             'request_data_hash' => RequestCache::requestDataHash($requestData),
-            'idempotency_key' => $this->context?->idempotencyKey,
-            'provider_request_id' => $this->context?->providerRequestId(),
-            'retry_of' => $retryOfId,
+            'idempotency_key' => $context->idempotencyKey,
+            'provider_request_id' => $context->providerRequestId(),
+            'retry_of' => $context->retryOfId(),
             'related_type' => $relatedTo?->getMorphClass(),
             'related_id' => $relatedId,
             'response_code' => $responseCode,
@@ -422,6 +389,7 @@ final class RequestExecutor
             'expires_at' => $cacheFor,
         ]);
 
+        $context->linkRetriesTo($request->id);
         $this->integration->trackSyncRequestId($request->id);
 
         return $request;
@@ -436,6 +404,7 @@ final class RequestExecutor
      * would turn a logging setting into a correctness bug.
      */
     private function limitStoredResponseBody(
+        RequestContext $context,
         ?string $responseData,
         string $endpoint,
         string $method,
@@ -445,7 +414,7 @@ final class RequestExecutor
             return $responseData;
         }
 
-        if ($cacheFor !== null || $this->context?->idempotencyKey !== null) {
+        if ($cacheFor !== null || $context->idempotencyKey !== null) {
             return $responseData;
         }
 
