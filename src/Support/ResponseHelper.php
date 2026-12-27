@@ -70,7 +70,11 @@ final class ResponseHelper
 
         $response = self::safeInvokeNoArg($e, 'getResponse');
 
-        return $response instanceof ResponseInterface ? $response : null;
+        if (! $response instanceof ResponseInterface) {
+            return null;
+        }
+
+        return $response;
     }
 
     /**
@@ -118,7 +122,11 @@ final class ResponseHelper
      */
     private static function httpRange(mixed $value): ?int
     {
-        return is_int($value) && $value >= 100 && $value <= 599 ? $value : null;
+        if (is_int($value) && $value >= 100 && $value <= 599) {
+            return $value;
+        }
+
+        return null;
     }
 
     /**
@@ -153,9 +161,15 @@ final class ResponseHelper
         }
 
         if ($response instanceof JsonResponse) {
+            $content = $response->getContent();
+
+            if ($content === false) {
+                $content = null;
+            }
+
             return [
                 $response->getStatusCode(),
-                $response->getContent() !== false ? $response->getContent() : null,
+                $content,
                 $response->getData(true),
             ];
         }
@@ -191,15 +205,15 @@ final class ResponseHelper
     {
         $encoded = JsonBody::encode($response);
 
-        if ($response instanceof \stdClass) {
-            $parsed = JsonBody::isUnencodable($encoded)
-                ? self::stdClassToArray($response)
-                : json_decode($encoded, true);
-
-            return [null, $encoded, $parsed];
+        if (! $response instanceof \stdClass) {
+            return [null, $encoded, $response];
         }
 
-        return [null, $encoded, $response];
+        if (JsonBody::isUnencodable($encoded)) {
+            return [null, $encoded, self::stdClassToArray($response)];
+        }
+
+        return [null, $encoded, json_decode($encoded, true)];
     }
 
     /**
@@ -208,11 +222,16 @@ final class ResponseHelper
      */
     private static function stdClassToArray(\stdClass|array $value): array
     {
-        $items = $value instanceof \stdClass ? get_object_vars($value) : $value;
+        if ($value instanceof \stdClass) {
+            return self::stdClassToArray(get_object_vars($value));
+        }
 
-        return array_map(
-            fn (mixed $item): mixed => $item instanceof \stdClass || is_array($item) ? self::stdClassToArray($item) : $item,
-            $items,
-        );
+        return array_map(static function (mixed $item): mixed {
+            if ($item instanceof \stdClass || is_array($item)) {
+                return self::stdClassToArray($item);
+            }
+
+            return $item;
+        }, $value);
     }
 }

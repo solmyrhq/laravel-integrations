@@ -125,11 +125,11 @@ class PendingRequest
      */
     public function execute(string $method, Closure|string $callbackOrUrl): mixed
     {
-        $callback = is_string($callbackOrUrl)
-            ? $this->buildHttpCallback($method, $callbackOrUrl)
-            : $callbackOrUrl;
+        if (is_string($callbackOrUrl)) {
+            return $this->dispatch($method, $this->buildHttpCallback($method, $callbackOrUrl), null);
+        }
 
-        return $this->dispatch($method, $callback, null);
+        return $this->dispatch($method, $callbackOrUrl, null);
     }
 
     /**
@@ -139,7 +139,7 @@ class PendingRequest
     {
         return function () use ($method, $url): Response {
             $response = match (true) {
-                mb_strtoupper($method) === 'GET' => Http::get($url, is_array($this->requestData) ? $this->requestData : []),
+                mb_strtoupper($method) === 'GET' => Http::get($url, $this->queryParameters()),
                 is_array($this->requestData) => Http::send($method, $url, ['json' => $this->requestData]),
                 is_string($this->requestData) => Http::send($method, $url, ['body' => $this->requestData]),
                 default => Http::send($method, $url),
@@ -149,5 +149,17 @@ class PendingRequest
 
             return $response;
         };
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function queryParameters(): array
+    {
+        if (is_array($this->requestData)) {
+            return $this->requestData;
+        }
+
+        return [];
     }
 }

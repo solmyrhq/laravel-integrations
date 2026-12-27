@@ -90,6 +90,46 @@ class CachingTest extends TestCase
         $this->assertSame(1, $original->stale_hits);
     }
 
+    public function test_a_stale_response_served_on_the_last_attempt_still_logs_the_failure(): void
+    {
+        $this->integration->request(
+            endpoint: '/api/flaky',
+            method: 'GET',
+            callback: fn (): array => ['data' => 'original'],
+            cacheFor: now()->subSecond(),
+        );
+
+        $result = $this->integration->request(
+            endpoint: '/api/flaky',
+            method: 'GET',
+            callback: fn () => throw new RuntimeException('Service down'),
+            serveStale: true,
+            maxAttempts: 1,
+        );
+
+        $this->assertSame(['data' => 'original'], $result);
+        $this->assertSame([true, false], IntegrationRequest::query()->orderBy('id')->pluck('response_success')->all());
+        $this->assertSame('Service down', IntegrationRequest::query()->latest('id')->firstOrFail()->error['message'] ?? null);
+    }
+
+    public function test_the_original_error_surfaces_when_there_is_no_stale_response(): void
+    {
+        foreach ([1, 3] as $maxAttempts) {
+            try {
+                $this->integration->request(
+                    endpoint: '/api/never-cached',
+                    method: 'GET',
+                    callback: fn () => throw new RuntimeException('Service down'),
+                    serveStale: true,
+                    maxAttempts: $maxAttempts,
+                );
+                $this->fail('Expected the original error.');
+            } catch (RuntimeException $e) {
+                $this->assertSame('Service down', $e->getMessage());
+            }
+        }
+    }
+
     public function test_no_stale_fallback_when_disabled(): void
     {
         $this->integration->request(

@@ -126,7 +126,7 @@ parameters:
 
         # IntegrationManager needs the container to lazily resolve provider classes via $container->make().
         -
-            rawMessage: 'Method Integrations\IntegrationManager::__construct() has a parameter $container with a type declaration of Illuminate\Contracts\Container\Container, but containers should not be injected.'
+            rawMessage: 'Method Integrations\IntegrationManager::__construct() has parameter $container with a type declaration of Illuminate\Contracts\Container\Container, but containers should not be injected.'
             identifier: ergebnis.noParameterWithContainerTypeDeclaration
             count: 1
             path: src/IntegrationManager.php

@@ -89,7 +89,11 @@ class FindOrphansCommand extends Command
         $model = new $modelClass;
         $morphClass = $model->getMorphClass();
         $keyName = $model->getKeyName();
-        $createdAtColumn = $model->usesTimestamps() ? $model->getCreatedAtColumn() : null;
+        $createdAtColumn = null;
+
+        if ($model->usesTimestamps()) {
+            $createdAtColumn = $model->getCreatedAtColumn();
+        }
 
         // Only the columns the listing prints. Selecting `*` reads whole rows,
         // so on a model that stores payloads inline (file contents, raw API
@@ -97,22 +101,32 @@ class FindOrphansCommand extends Command
         // shows an id and a date. That exhausts memory rather than running
         // slowly, and the model most likely to have orphans is also the one
         // most likely to be too heavy to read that way.
-        $columns = $createdAtColumn === null ? [$keyName] : [$keyName, $createdAtColumn];
+        $columns = [$keyName];
+
+        if ($createdAtColumn !== null) {
+            $columns[] = $createdAtColumn;
+        }
+
+        $chunks = $modelClass::query()
+            ->select($columns)
+            ->orderBy($keyName)
+            ->lazyById(self::CHUNK, $keyName)
+            ->chunk(self::CHUNK);
 
         $orphans = [];
 
-        $modelClass::query()
-            ->select($columns)
-            ->orderBy($keyName)
-            ->chunkById(self::CHUNK, function (Collection $rows) use (&$orphans, $morphClass, $integrationId, $limit, $createdAtColumn): bool {
-                $keys = $rows->map(fn (Model $row): string => ModelKey::toString($row->getKey()))->all();
+        foreach ($chunks as $chunk) {
+            $rows = $chunk->collect();
+            $keys = $rows->map(fn (Model $row): string => ModelKey::toString($row->getKey()))->all();
 
-                $mapped = $this->mappedKeys($morphClass, array_values($keys), $integrationId);
+            $mapped = $this->mappedKeys($morphClass, array_values($keys), $integrationId);
 
-                $orphans = [...$orphans, ...$this->unmappedRows($rows, $mapped, $createdAtColumn)];
+            $orphans = [...$orphans, ...$this->unmappedRows($rows, $mapped, $createdAtColumn)];
 
-                return count($orphans) < $limit;
-            }, $keyName);
+            if (count($orphans) >= $limit) {
+                break;
+            }
+        }
 
         return array_slice($orphans, 0, $limit);
     }
@@ -139,9 +153,17 @@ class FindOrphansCommand extends Command
 
     private function createdAtLabel(Model $row, ?string $createdAtColumn): string
     {
-        $createdAt = $createdAtColumn === null ? null : $row->getAttribute($createdAtColumn);
+        if ($createdAtColumn === null) {
+            return '-';
+        }
 
-        return $createdAt instanceof \DateTimeInterface ? $createdAt->format('Y-m-d H:i:s') : '-';
+        $createdAt = $row->getAttribute($createdAtColumn);
+
+        if ($createdAt instanceof \DateTimeInterface) {
+            return $createdAt->format('Y-m-d H:i:s');
+        }
+
+        return '-';
     }
 
     /**

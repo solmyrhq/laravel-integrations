@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Integrations\Tests\Unit;
 
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Integrations\IntegrationManager;
 use Integrations\Models\Integration;
 use Integrations\PendingRequest;
@@ -26,6 +28,7 @@ class PendingRequestTest extends TestCase
 
         app(IntegrationManager::class)->register('test', TestProvider::class);
         $this->integration = Integration::create(['provider' => 'test', 'name' => 'Test']);
+        $this->integration->refresh();
     }
 
     public function test_at_returns_untyped_pending_request(): void
@@ -97,6 +100,43 @@ class PendingRequestTest extends TestCase
 
             return is_array($decoded) && ($decoded['q'] ?? null) === 'test';
         });
+    }
+
+    public function test_a_url_is_fetched_with_the_request_data_as_its_query(): void
+    {
+        Http::fake(['*' => Http::response(['ok' => true])]);
+
+        $result = $this->integration->at('/tickets')->withData(['q' => 'test'])->get('https://api.example.com/tickets');
+
+        $this->assertSame(['ok' => true], $result);
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
+            && $request->url() === 'https://api.example.com/tickets?q=test');
+    }
+
+    public function test_a_url_is_fetched_without_a_query_when_the_request_data_is_not_an_array(): void
+    {
+        Http::fake(['*' => Http::response(['ok' => true])]);
+
+        $this->integration->at('/tickets')->get('https://api.example.com/tickets');
+        $this->integration->at('/tickets')->withData('raw')->get('https://api.example.com/tickets');
+
+        Http::assertSentCount(2);
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.example.com/tickets');
+        Http::assertNotSent(fn (Request $request): bool => $request->url() !== 'https://api.example.com/tickets');
+    }
+
+    public function test_a_request_records_the_model_it_relates_to(): void
+    {
+        $this->integration->at('/api/test')->relatedTo($this->integration)->get(fn (): array => ['ok' => true]);
+        $this->integration->at('/api/other')->get(fn (): array => ['ok' => true]);
+
+        $this->assertDatabaseHas('integration_requests', [
+            'endpoint' => '/api/test',
+            'related_type' => Integration::class,
+            'related_id' => (string) $this->integration->id,
+        ]);
+        $this->assertDatabaseHas('integration_requests', ['endpoint' => '/api/other', 'related_type' => null, 'related_id' => null]);
     }
 
     public function test_method_chaining_returns_self(): void

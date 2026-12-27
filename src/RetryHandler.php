@@ -218,7 +218,11 @@ class RetryHandler
 
             $header = $response->getHeaderLine('Retry-After');
 
-            return $header === '' ? null : self::parseRetryAfterMs($header);
+            if ($header === '') {
+                return null;
+            }
+
+            return self::parseRetryAfterMs($header);
         }
 
         return null;
@@ -234,7 +238,11 @@ class RetryHandler
             $retryAt = Carbon::parse($header);
             $delaySeconds = now()->diffInSeconds($retryAt, absolute: false);
 
-            return $delaySeconds > 0 ? (int) ($delaySeconds * 1000) : null;
+            if ($delaySeconds > 0) {
+                return (int) ($delaySeconds * 1000);
+            }
+
+            return null;
         } catch (Throwable) {
             return null;
         }

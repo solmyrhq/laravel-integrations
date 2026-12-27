@@ -225,9 +225,11 @@ final class CircuitBreaker
 
         // The live window failure rate the breaker is acting on.
         // Null under the count strategy (no rate buckets) or before any traffic.
-        $failureRate = $this->usesRateStrategy()
-            ? $this->rateStrategy()->currentFailureRate($this->integration->id)
-            : null;
+        $failureRate = null;
+
+        if ($this->usesRateStrategy()) {
+            $failureRate = $this->rateStrategy()->currentFailureRate($this->integration->id);
+        }
 
         return [...$state, 'failure_rate' => $failureRate];
     }
@@ -330,9 +332,21 @@ final class CircuitBreaker
             return ['state' => self::STATE_CLOSED, 'failures' => 0, 'opened_at' => null];
         }
 
-        $state = is_string($raw['state'] ?? null) ? $raw['state'] : self::STATE_CLOSED;
-        $failures = is_int($raw['failures'] ?? null) ? $raw['failures'] : 0;
-        $openedAt = is_int($raw['opened_at'] ?? null) ? $raw['opened_at'] : null;
+        $state = $raw['state'] ?? null;
+        $failures = $raw['failures'] ?? null;
+        $openedAt = $raw['opened_at'] ?? null;
+
+        if (! is_string($state)) {
+            $state = self::STATE_CLOSED;
+        }
+
+        if (! is_int($failures)) {
+            $failures = 0;
+        }
+
+        if (! is_int($openedAt)) {
+            $openedAt = null;
+        }
 
         return ['state' => $state, 'failures' => $failures, 'opened_at' => $openedAt];
     }
@@ -342,9 +356,11 @@ final class CircuitBreaker
         // TTL = 2x cooldown so the entry naturally expires once it's no
         // longer relevant; on the closed state we keep it shorter to stop
         // stale failure counts from lingering after a quiet period.
-        $ttl = $state === self::STATE_CLOSED
-            ? Config::circuitBreakerCooldownSeconds()
-            : Config::circuitBreakerCooldownSeconds() * 2;
+        $ttl = Config::circuitBreakerCooldownSeconds();
+
+        if ($state !== self::STATE_CLOSED) {
+            $ttl *= 2;
+        }
 
         Cache::put($this->key(), [
             'state' => $state,

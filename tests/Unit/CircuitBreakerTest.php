@@ -290,6 +290,27 @@ class CircuitBreakerTest extends TestCase
         $this->assertTrue(true);
     }
 
+    public function test_inspect_reports_a_failure_rate_only_under_the_rate_strategy(): void
+    {
+        $this->assertNull((new CircuitBreaker($this->integration))->inspect()['failure_rate']);
+
+        config(['integrations.circuit_breaker.strategy' => 'rate']);
+        $breaker = new CircuitBreaker($this->integration);
+        $breaker->recordFailure(FailureClass::Upstream);
+
+        $this->assertSame(100.0, $breaker->inspect()['failure_rate']);
+    }
+
+    public function test_a_malformed_cached_state_reads_as_a_clean_closed_circuit(): void
+    {
+        Cache::put("integrations:breaker:{$this->integration->id}", ['state' => 5, 'failures' => '3', 'opened_at' => 'yesterday']);
+
+        $this->assertSame(
+            ['state' => 'closed', 'failures' => 0, 'opened_at' => null, 'failure_rate' => null],
+            (new CircuitBreaker($this->integration))->inspect(),
+        );
+    }
+
     protected function tearDown(): void
     {
         // Always reset frozen time, even when a test bailed early or threw,

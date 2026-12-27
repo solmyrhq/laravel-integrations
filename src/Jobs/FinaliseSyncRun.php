@@ -77,12 +77,7 @@ class FinaliseSyncRun implements ShouldQueue
 
     public function handle(): void
     {
-        $integration = null;
-        $result = null;
-
-        DB::transaction(function () use (&$integration, &$result): void {
-            [$integration, $result] = $this->reconcile();
-        });
+        [$integration, $result] = DB::transaction(fn (): array => $this->reconcile());
 
         if ($integration !== null && $result !== null) {
             foreach ($this->stuckItems as [$item, $failedRuns]) {
@@ -94,7 +89,7 @@ class FinaliseSyncRun implements ShouldQueue
     }
 
     /**
-     * @return array{0: Integration|null, 1: SyncResult|null}
+     * @return array{Integration|null, SyncResult|null}
      */
     private function reconcile(): array
     {
@@ -154,6 +149,12 @@ class FinaliseSyncRun implements ShouldQueue
             return null;
         }
 
+        $metadata = $log->metadata;
+
+        if (! is_array($metadata)) {
+            $metadata = [];
+        }
+
         $log->update([
             'status' => match (true) {
                 $failureCount === 0 => IntegrationLog::STATUS_SUCCESS,
@@ -162,7 +163,7 @@ class FinaliseSyncRun implements ShouldQueue
             },
             'summary' => sprintf('Sync completed: %d succeeded, %d failed.', $successCount, $failureCount),
             'metadata' => array_merge(
-                is_array($log->metadata) ? $log->metadata : [],
+                $metadata,
                 [
                     'success_count' => $successCount,
                     'failure_count' => $failureCount,

@@ -24,6 +24,10 @@ final readonly class OperationFailureBreakdown
     /** Failed share of this operation's logged outcomes, as a percentage (0–100). */
     public function failureRate(): float
     {
-        return $this->total > 0 ? ($this->failed / $this->total) * 100 : 0.0;
+        if ($this->total > 0) {
+            return ($this->failed / $this->total) * 100;
+        }
+
+        return 0.0;
     }
 }

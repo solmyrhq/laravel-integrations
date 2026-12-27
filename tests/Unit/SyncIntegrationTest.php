@@ -13,6 +13,7 @@ use Integrations\Models\Integration;
 use Integrations\Models\IntegrationLog;
 use Integrations\Models\IntegrationSyncItem;
 use Integrations\Support\Config;
+use Integrations\Sync\StaleItemReclaimer;
 use Integrations\Tests\Fixtures\TestProvider;
 use Integrations\Tests\Fixtures\TestSyncItemEvent;
 use Integrations\Tests\TestCase;
@@ -215,6 +216,28 @@ class SyncIntegrationTest extends TestCase
             IntegrationSyncItem::STATUS_PENDING,
             $dispatched->refresh()->status,
         );
+    }
+
+    public function test_finds_dispatched_batches_in_the_default_table_when_batching_is_not_configured(): void
+    {
+        config(['queue.batching.database' => null, 'queue.batching.table' => null]);
+
+        $integration = $this->makeIntegration();
+        $log = $integration->logOperation(operation: 'sync', direction: 'inbound', status: 'processing');
+        $item = $this->inFlightItem($integration, $log);
+        $this->ageItem($item, 3600);
+        DB::table('job_batches')->insert([
+            'id' => 'batch-default-table',
+            'name' => "integration-sync-{$integration->id}-{$log->id}",
+            'total_jobs' => 1,
+            'pending_jobs' => 1,
+            'failed_jobs' => 0,
+            'failed_job_ids' => '[]',
+            'created_at' => now()->getTimestamp(),
+        ]);
+
+        $this->assertSame([], (new StaleItemReclaimer)->reclaim($integration));
+        $this->assertSame(IntegrationSyncItem::STATUS_PENDING, $item->refresh()->status);
     }
 
     public function test_reclaims_items_left_in_flight_past_the_reclaim_threshold(): void

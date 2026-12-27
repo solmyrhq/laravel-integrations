@@ -50,9 +50,12 @@ class SkipSyncItemCommand extends Command
             $currentStatus = IntegrationSyncItem::query()
                 ->whereKey($item->getKey())
                 ->value('status');
-            $statusForMessage = is_string($currentStatus) ? $currentStatus : 'unknown';
 
-            $this->error("Sync item #{$id} is '{$statusForMessage}', not 'failed'. Only failed items can be skipped.");
+            if (! is_string($currentStatus)) {
+                $currentStatus = 'unknown';
+            }
+
+            $this->error("Sync item #{$id} is '{$currentStatus}', not 'failed'. Only failed items can be skipped.");
 
             return self::FAILURE;
         }

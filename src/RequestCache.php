@@ -32,7 +32,11 @@ final class RequestCache
     {
         $cached = $this->findCached($endpoint, $method, $requestData);
 
-        return $cached !== null ? $this->decode($cached, 'cache_hits', $responseClass) : null;
+        if ($cached === null) {
+            return null;
+        }
+
+        return $this->decode($cached, 'cache_hits', $responseClass);
     }
 
     /**
@@ -46,7 +50,11 @@ final class RequestCache
     {
         $stale = $this->findStale($endpoint, $method, $requestData);
 
-        return $stale !== null ? $this->decode($stale, 'stale_hits', $responseClass) : null;
+        if ($stale === null) {
+            return null;
+        }
+
+        return $this->decode($stale, 'stale_hits', $responseClass);
     }
 
     private function findCached(string $endpoint, string $method, ?string $requestData): ?IntegrationRequest
@@ -86,7 +94,11 @@ final class RequestCache
     {
         $sanitized = BinaryGuard::sanitize($requestData);
 
-        return $sanitized !== null ? mb_strcut($sanitized, 0, 65530) : null;
+        if ($sanitized === null) {
+            return null;
+        }
+
+        return mb_strcut($sanitized, 0, 65530);
     }
 
     /**
@@ -97,7 +109,11 @@ final class RequestCache
      */
     public static function requestDataHash(?string $requestData): ?string
     {
-        return $requestData !== null ? hash('xxh128', 'v2:'.$requestData) : null;
+        if ($requestData === null) {
+            return null;
+        }
+
+        return hash('xxh128', 'v2:'.$requestData);
     }
 
     /**

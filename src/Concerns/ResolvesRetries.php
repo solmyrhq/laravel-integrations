@@ -31,13 +31,18 @@ trait ResolvesRetries
 
         $cap = $retryableException?->maxAttempts;
 
-        return $attempt < ($cap !== null ? min($maxAttempts, $cap) : $maxAttempts);
+        return $attempt < min($maxAttempts, $cap ?? $maxAttempts);
     }
 
     private function isRetryableViaProvider(Throwable $e): bool
     {
         $provider = $this->integration->provider();
-        $providerRetryable = $provider instanceof CustomizesRetry ? $provider->isRetryable($e) : null;
+        $providerRetryable = null;
+
+        if ($provider instanceof CustomizesRetry) {
+            $providerRetryable = $provider->isRetryable($e);
+        }
+
         if ($providerRetryable !== null) {
             return $providerRetryable;
         }
@@ -63,7 +68,11 @@ trait ResolvesRetries
 
         $provider = $this->integration->provider();
         $statusCode = ResponseHelper::extractStatusCode($e);
-        $providerDelay = $provider instanceof CustomizesRetry ? $provider->retryDelayMs($e, $attempt, $statusCode) : null;
+        $providerDelay = null;
+
+        if ($provider instanceof CustomizesRetry) {
+            $providerDelay = $provider->retryDelayMs($e, $attempt, $statusCode);
+        }
 
         return $providerDelay ?? RetryHandler::calculateDelayMs($e, $attempt);
     }

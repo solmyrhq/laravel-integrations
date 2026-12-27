@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use Integrations\CircuitBreaker;
 use Integrations\Enums\HealthStatus;
 use Integrations\Models\Integration;
+use Integrations\Reporting\FailureSummary;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
 class HealthCommand extends Command
@@ -65,7 +66,7 @@ class HealthCommand extends Command
         $successful = $total - $summary->failedRequests;
 
         $this->line("  Requests (24h): {$total} total, {$successful} successful");
-        $this->line('  Avg response time: '.($summary->avgSuccessfulDurationMs !== null ? round($summary->avgSuccessfulDurationMs).'ms' : 'N/A'));
+        $this->line('  Avg response time: '.$this->responseTimeLabel($summary));
 
         if ($summary->topErrors !== []) {
             $this->line('  Top errors:');
@@ -78,6 +79,15 @@ class HealthCommand extends Command
         }
     }
 
+    private function responseTimeLabel(FailureSummary $summary): string
+    {
+        if ($summary->avgSuccessfulDurationMs === null) {
+            return 'N/A';
+        }
+
+        return round($summary->avgSuccessfulDurationMs).'ms';
+    }
+
     private function syncLabel(Integration $integration): string
     {
         if ($integration->sync_interval_minutes === null) {
@@ -85,7 +95,11 @@ class HealthCommand extends Command
         }
 
         $failures = $integration->consecutive_sync_failures;
-        $suffix = $failures > 0 ? " ({$failures} failed run(s) in a row)" : '';
+        $suffix = '';
+
+        if ($failures > 0) {
+            $suffix = " ({$failures} failed run(s) in a row)";
+        }
 
         if (! $integration->isSyncStale()) {
             return "on schedule{$suffix}";
@@ -120,9 +134,12 @@ class HealthCommand extends Command
             // `<...>` would otherwise be parsed as console formatting tags.
             $id = OutputFormatter::escape($user->id);
             $label = $user->username ?? $user->name;
-            $identity = $label !== null
-                ? OutputFormatter::escape($label)." (id: {$id})"
-                : "id: {$id}";
+            $identity = "id: {$id}";
+
+            if ($label !== null) {
+                $identity = OutputFormatter::escape($label)." (id: {$id})";
+            }
+
             $this->line("  Authenticated as: {$identity}");
         } catch (\Throwable $e) {
             $reason = OutputFormatter::escape(mb_substr($e->getMessage(), 0, 80));

@@ -187,11 +187,19 @@ final class StaleItemReclaimer
         $connection = config('queue.batching.database');
         $table = config('queue.batching.table', 'job_batches');
 
+        if (! is_string($connection)) {
+            $connection = null;
+        }
+
+        if (! is_string($table)) {
+            $table = 'job_batches';
+        }
+
         $found = [];
 
         foreach (array_chunk($names, 500) as $chunk) {
-            $rows = DB::connection(is_string($connection) ? $connection : null)
-                ->table(is_string($table) ? $table : 'job_batches')
+            $rows = DB::connection($connection)
+                ->table($table)
                 ->whereIn('name', $chunk)
                 ->pluck('name');
 

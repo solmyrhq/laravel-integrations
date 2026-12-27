@@ -57,11 +57,13 @@ trait ResolvesAuthenticatedUser
             return $provider->authenticatedUser($this);
         }
 
+        $cached = null;
+
         if ($refresh) {
             $this->forgetAuthenticatedUser();
+        } else {
+            $cached = $this->cachedAuthenticatedUser();
         }
-
-        $cached = $refresh ? null : $this->cachedAuthenticatedUser();
 
         if ($cached !== null) {
             return $cached;
@@ -129,8 +131,12 @@ trait ResolvesAuthenticatedUser
     {
         $cached = Cache::get($this->authenticatedUserCacheKey());
 
+        if (! is_string($cached)) {
+            return null;
+        }
+
         try {
-            $fields = is_string($cached) ? json_decode($cached, true, 512, JSON_THROW_ON_ERROR) : null;
+            $fields = json_decode($cached, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
             return null;
         }

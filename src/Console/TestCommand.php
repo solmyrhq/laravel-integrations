@@ -35,7 +35,12 @@ class TestCommand extends Command
             }
 
             $tested++;
-            $healthy ? $passed++ : $failed++;
+
+            if ($healthy) {
+                $passed++;
+            } else {
+                $failed++;
+            }
         }
 
         if ($tested === 0) {
@@ -47,7 +52,11 @@ class TestCommand extends Command
         $this->newLine();
         $this->info("Tested: {$tested}, Passed: {$passed}, Failed: {$failed}");
 
-        return $failed > 0 ? self::FAILURE : self::SUCCESS;
+        if ($failed > 0) {
+            return self::FAILURE;
+        }
+
+        return self::SUCCESS;
     }
 
     private function checkHealth(IntegrationManager $manager, Integration $integration): ?bool

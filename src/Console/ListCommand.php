@@ -26,15 +26,22 @@ class ListCommand extends Command
         $rows = $integrations->map(function (Integration $integration): array {
             $totalRequests = $integration->requests()->recent(24)->count();
             $failedRequests = $integration->requests()->recent(24)->failed()->count();
-            $errorRate = $totalRequests > 0
-                ? round(($failedRequests / $totalRequests) * 100, 1).'%'
-                : 'N/A';
+            $errorRate = 'N/A';
+            $active = 'No';
+
+            if ($totalRequests > 0) {
+                $errorRate = round(($failedRequests / $totalRequests) * 100, 1).'%';
+            }
+
+            if ($integration->is_active) {
+                $active = 'Yes';
+            }
 
             return [
                 $integration->name,
                 $integration->provider,
                 $integration->health_status->value,
-                $integration->is_active ? 'Yes' : 'No',
+                $active,
                 $integration->last_synced_at?->format('Y-m-d H:i:s') ?? 'Never',
                 $this->syncLabel($integration),
                 (string) $totalRequests,
@@ -56,6 +63,10 @@ class ListCommand extends Command
             return '-';
         }
 
-        return $integration->isSyncStale() ? 'stale' : 'ok';
+        if ($integration->isSyncStale()) {
+            return 'stale';
+        }
+
+        return 'ok';
     }
 }
