@@ -51,6 +51,22 @@ class ListCommandTest extends TestCase
             ->expectsOutputToContain('ok');
     }
 
+    public function test_shows_the_error_rate_and_whether_each_integration_is_active(): void
+    {
+        $busy = Integration::create(['provider' => 'test', 'name' => 'Busy']);
+        $busy->requests()->create(['endpoint' => '/a', 'method' => 'GET', 'response_success' => true]);
+        $busy->requests()->create(['endpoint' => '/a', 'method' => 'GET', 'response_success' => true]);
+        $busy->requests()->create(['endpoint' => '/b', 'method' => 'GET', 'response_success' => false]);
+        Integration::create(['provider' => 'test', 'name' => 'Paused', 'is_active' => false]);
+
+        $this->artisan('integrations:list')
+            ->assertSuccessful()
+            ->expectsTable(['Name', 'Provider', 'Health', 'Active', 'Last Synced', 'Sync', 'Requests (24h)', 'Error Rate'], [
+                ['Busy', 'test', 'healthy', 'Yes', 'Never', '-', '3', '33.3%'],
+                ['Paused', 'test', 'healthy', 'No', 'Never', '-', '0', 'N/A'],
+            ]);
+    }
+
     public function test_empty_state(): void
     {
         $this->artisan('integrations:list')

@@ -25,9 +25,11 @@ class RateLimitExceededException extends RuntimeException
         public readonly int $retryAfterSeconds,
         public readonly ?RateLimit $rateLimit = null,
     ) {
-        $detail = $rateLimit !== null
-            ? sprintf(' (limit %d per %ds)', $rateLimit->limit, $rateLimit->windowSeconds)
-            : '';
+        $detail = '';
+
+        if ($rateLimit !== null) {
+            $detail = sprintf(' (limit %d per %ds)', $rateLimit->limit, $rateLimit->windowSeconds);
+        }
 
         parent::__construct(sprintf(
             "Rate limit exceeded for integration '%s'%s. Capacity expected in %ds.",

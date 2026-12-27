@@ -31,11 +31,19 @@ trait CreatesIntegration
             $manager->register($providerKey, $providerClass);
         }
 
+        if ($credentials === []) {
+            $credentials = null;
+        }
+
+        if ($metadata === []) {
+            $metadata = null;
+        }
+
         $integration = Integration::create([
             'provider' => $providerKey,
             'name' => "Test {$providerKey}",
-            'credentials' => $credentials !== [] ? $credentials : null,
-            'metadata' => $metadata !== [] ? $metadata : null,
+            'credentials' => $credentials,
+            'metadata' => $metadata,
             'is_active' => true,
             'health_status' => 'healthy',
             'consecutive_failures' => 0,

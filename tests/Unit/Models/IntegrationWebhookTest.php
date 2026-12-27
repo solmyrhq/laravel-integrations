@@ -270,6 +270,36 @@ class IntegrationWebhookTest extends TestCase
         $this->assertTrue($webhook->fitsPhpInputLimits());
     }
 
+    public function test_an_unrelated_warning_while_parsing_reaches_the_previous_error_handler(): void
+    {
+        $webhook = new class(['payload' => 'a=1', 'headers' => []]) extends IntegrationWebhook
+        {
+            public function getPayloadAttribute(string $payload): string
+            {
+                trigger_error('Unrelated warning.', E_USER_WARNING);
+
+                return $payload;
+            }
+        };
+
+        $messages = [];
+        set_error_handler(static function (int $level, string $message) use (&$messages): bool {
+            $messages[] = [$level, $message];
+
+            return true;
+        });
+
+        try {
+            $fits = $webhook->fitsPhpInputLimits();
+            trigger_error('After parsing.', E_USER_WARNING);
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertTrue($fits);
+        $this->assertSame([[E_USER_WARNING, 'Unrelated warning.'], [E_USER_WARNING, 'After parsing.']], $messages);
+    }
+
     public function test_mark_processing(): void
     {
         $webhook = IntegrationWebhook::create([

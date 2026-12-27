@@ -38,7 +38,11 @@ class Redactor
             $redacted = $redacted || $matched;
         }
 
-        return $redacted ? JsonBody::encode($data) : $json;
+        if (! $redacted) {
+            return $json;
+        }
+
+        return JsonBody::encode($data);
     }
 
     /**
@@ -54,8 +58,13 @@ class Redactor
         }
 
         $redacted = false;
+        $keys = [$segment];
 
-        foreach ($segment === '*' ? array_keys($data) : [$segment] as $key) {
+        if ($segment === '*') {
+            $keys = array_keys($data);
+        }
+
+        foreach ($keys as $key) {
             if (! array_key_exists($key, $data)) {
                 continue;
             }

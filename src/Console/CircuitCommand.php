@@ -116,15 +116,19 @@ class CircuitCommand extends Command
     {
         $override = $integration->effectiveCircuitOverride();
         $live = (new CircuitBreaker($integration))->inspect();
-        $openedAt = $live['opened_at'];
+        $openedAt = '—';
+
+        if ($live['opened_at'] !== null) {
+            $openedAt = Carbon::createFromTimestamp($live['opened_at'])->toDateTimeString();
+        }
 
         $this->table(['Field', 'Value'], [
             ['Integration', "{$integration->name} (#{$integration->id})"],
-            ['Override', $override !== null ? $override->value : 'auto'],
+            ['Override', $override->value ?? 'auto'],
             ['Override until', $integration->circuit_override_until?->toDateTimeString() ?? '—'],
             ['Live state', $live['state']],
             ['Failures', (string) $live['failures']],
-            ['Opened at', $openedAt !== null ? Carbon::createFromTimestamp($openedAt)->toDateTimeString() : '—'],
+            ['Opened at', $openedAt],
         ]);
 
         if (! Config::circuitOverridesEnabled()) {

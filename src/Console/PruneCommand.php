@@ -195,7 +195,8 @@ class PruneCommand extends Command
         $totalDeleted = 0;
 
         do {
-            $ids = $modelClass::where('created_at', '<', $cutoff)
+            $ids = $modelClass::query()
+                ->where('created_at', '<', $cutoff)
                 ->limit($chunkSize)
                 ->pluck('id');
 
@@ -204,7 +205,7 @@ class PruneCommand extends Command
             }
 
             /** @var int $deleted */
-            $deleted = $modelClass::whereIn('id', $ids)->delete();
+            $deleted = $modelClass::query()->whereIn('id', $ids)->delete();
             $totalDeleted += $deleted;
         } while ($ids->count() >= $chunkSize);
 

@@ -7,6 +7,7 @@ namespace Integrations\Tests\Unit\Reporting;
 use Integrations\Enums\FailureClass;
 use Integrations\Models\Integration;
 use Integrations\Reporting\FailureReporter;
+use Integrations\Reporting\OperationFailureBreakdown;
 use Integrations\Reporting\TopError;
 use Integrations\Tests\TestCase;
 
@@ -197,6 +198,18 @@ class FailureReporterTest extends TestCase
         $this->assertNull($summary->lastErrorAt);
         $this->assertSame([], $summary->topErrors);
         $this->assertSame([], $summary->operations);
+
+        $snapshot = (new FailureReporter($other))->windowFailureRate(60);
+
+        $this->assertSame(0.0, $snapshot->rate);
+        $this->assertSame(0, $snapshot->observedRequests);
+    }
+
+    public function test_an_operation_with_no_outcomes_has_a_failure_rate_of_zero(): void
+    {
+        $breakdown = new OperationFailureBreakdown('sync', total: 0, successful: 0, partial: 0, failed: 0, distinctItems: 0);
+
+        $this->assertSame(0.0, $breakdown->failureRate());
     }
 
     private function seedRequests(): void

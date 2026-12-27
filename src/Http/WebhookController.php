@@ -86,7 +86,9 @@ class WebhookController extends Controller
             return new JsonResponse(['error' => 'Payload too large.'], 413);
         }
 
-        $query = $query === '' ? null : $query;
+        if ($query === '') {
+            $query = null;
+        }
 
         IntegrationContext::push($integration, 'webhook');
 

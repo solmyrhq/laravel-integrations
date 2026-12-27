@@ -8,6 +8,8 @@ use Integrations\Enums\RateLimitWindow;
 use Integrations\IntegrationManager;
 use Integrations\Models\Integration;
 use Integrations\RateLimit;
+use Integrations\Tests\Fixtures\PlainProvider;
+use Integrations\Tests\Fixtures\RateLimitedProvider;
 use Integrations\Tests\Fixtures\TestProvider;
 use Integrations\Tests\TestCase;
 
@@ -109,5 +111,43 @@ class RateLimitCommandTest extends TestCase
             'integration' => (string) $this->integration->id,
             'action' => 'status',
         ])->assertSuccessful()->expectsOutputToContain('disabled in config');
+    }
+
+    public function test_status_without_any_limit(): void
+    {
+        app(IntegrationManager::class)->register('plain', PlainProvider::class);
+        $this->integration->update(['provider' => 'plain']);
+
+        $this->assertStatusTable('none', 'unlimited', '—', '—');
+    }
+
+    public function test_status_of_a_provider_limit(): void
+    {
+        app(IntegrationManager::class)->register('limited', RateLimitedProvider::class);
+        $this->integration->update(['provider' => 'limited']);
+
+        $this->assertStatusTable('provider', '50', '60', 'sliding');
+    }
+
+    public function test_status_of_an_override(): void
+    {
+        $this->integration->overrideRateLimit(RateLimit::per(2, 30));
+
+        $this->assertStatusTable('override', '2', '30', 'fixed');
+    }
+
+    private function assertStatusTable(string $source, string $limit, string $window, string $type): void
+    {
+        $this->artisan('integrations:rate-limit', [
+            'integration' => (string) $this->integration->id,
+            'action' => 'status',
+        ])->assertSuccessful()->expectsTable(['Field', 'Value'], [
+            ['Integration', "Test (#{$this->integration->id})"],
+            ['Source', $source],
+            ['Limit', $limit],
+            ['Window (s)', $window],
+            ['Type', $type],
+            ['Override until', '—'],
+        ]);
     }
 }

@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Integrations\Tests\Unit\Commands;
 
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Integrations\Models\Integration;
 use Integrations\Tests\Fixtures\AbstractTestModel;
+use Integrations\Tests\Fixtures\UntimestampedTestModel;
 use Integrations\Tests\TestCase;
 
 class FindOrphansCommandTest extends TestCase
@@ -102,6 +104,60 @@ class FindOrphansCommandTest extends TestCase
         }
     }
 
+    public function test_it_finds_an_orphan_beyond_the_first_chunk(): void
+    {
+        $this->insertIntegrations(1001);
+
+        $ids = Integration::query()->orderBy('id')->pluck('id');
+        $orphanId = $ids->pop();
+
+        foreach ($ids->chunk(200) as $chunk) {
+            DB::table('integration_mappings')->insert($chunk->map(fn (int $id): array => [
+                'integration_id' => $this->integration->id,
+                'external_id' => "EXT-{$id}",
+                'internal_type' => Integration::class,
+                'internal_id' => (string) $id,
+            ])->all());
+        }
+
+        $scans = $this->recordModelScans();
+
+        $this->artisan('integrations:find-orphans', ['model' => Integration::class])
+            ->assertSuccessful()
+            ->expectsTable(['ID', 'Created'], [[(string) $orphanId, '2026-01-02 03:04:05']]);
+
+        $this->assertSame(2, $scans->count());
+    }
+
+    public function test_it_reads_no_further_chunk_once_it_has_enough_orphans(): void
+    {
+        $this->insertIntegrations(1001);
+
+        $scans = $this->recordModelScans();
+
+        $this->artisan('integrations:find-orphans', ['model' => Integration::class, '--limit' => '1000'])
+            ->assertSuccessful()
+            ->expectsOutputToContain('1000 row(s) with no external ID');
+
+        $this->assertSame(1, $scans->count());
+    }
+
+    public function test_it_prints_a_dash_for_a_row_with_no_creation_time(): void
+    {
+        DB::table('integrations')->update(['created_at' => null]);
+
+        $this->artisan('integrations:find-orphans', ['model' => Integration::class])
+            ->assertSuccessful()
+            ->expectsTable(['ID', 'Created'], [[(string) $this->integration->id, '-']]);
+    }
+
+    public function test_it_prints_a_dash_for_a_model_without_timestamps(): void
+    {
+        $this->artisan('integrations:find-orphans', ['model' => UntimestampedTestModel::class])
+            ->assertSuccessful()
+            ->expectsTable(['ID', 'Created'], [[(string) $this->integration->id, '-']]);
+    }
+
     public function test_it_says_so_when_it_stopped_at_the_limit(): void
     {
         // A silent cap reads as a complete answer: "2 row(s)" when there are
@@ -163,5 +219,32 @@ class FindOrphansCommandTest extends TestCase
         ])
             ->assertFailed()
             ->expectsOutputToContain('--limit option must be a positive integer');
+    }
+
+    private function insertIntegrations(int $count): void
+    {
+        foreach (array_chunk(range(1, $count), 200) as $chunk) {
+            DB::table('integrations')->insert(array_map(static fn (int $i): array => [
+                'provider' => 'bulk',
+                'name' => "Bulk {$i}",
+                'created_at' => '2026-01-02 03:04:05',
+            ], $chunk));
+        }
+    }
+
+    /**
+     * @return Collection<int, string>
+     */
+    private function recordModelScans(): Collection
+    {
+        $scans = new Collection;
+
+        DB::listen(function (QueryExecuted $query) use ($scans): void {
+            if (str_contains($query->sql, 'from "integrations"')) {
+                $scans->push($query->sql);
+            }
+        });
+
+        return $scans;
     }
 }

@@ -118,7 +118,11 @@ final class CircuitBreakerRateStrategy
     {
         $raw = Cache::get($this->key($integrationId, $start, $kind), 0);
 
-        return is_numeric($raw) ? (int) $raw : 0;
+        if (! is_numeric($raw)) {
+            return 0;
+        }
+
+        return (int) $raw;
     }
 
     private function windowStart(int $window): int

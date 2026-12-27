@@ -91,8 +91,12 @@ class AdvanceCursorCommand extends Command
     {
         $reclaimed = (new StaleItemReclaimer)->reclaim($integration);
 
-        $this->info($reclaimed === []
-            ? 'No abandoned sync items to reclaim.'
-            : sprintf('Reclaimed abandoned items across %d sync run(s).', count($reclaimed)));
+        if ($reclaimed === []) {
+            $this->info('No abandoned sync items to reclaim.');
+
+            return;
+        }
+
+        $this->info(sprintf('Reclaimed abandoned items across %d sync run(s).', count($reclaimed)));
     }
 }

@@ -213,7 +213,11 @@ class ProcessSyncItem implements ShouldQueue
         if (is_string($listener)) {
             $class = Str::before($listener, '@');
 
-            return $class !== '' ? $class : null;
+            if ($class === '') {
+                return null;
+            }
+
+            return $class;
         }
 
         if (is_array($listener) && array_key_exists(0, $listener)) {

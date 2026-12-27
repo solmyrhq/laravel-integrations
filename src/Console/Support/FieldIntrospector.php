@@ -77,8 +77,19 @@ final class FieldIntrospector
     private static function describe(ReflectionParameter $parameter): array
     {
         $type = $parameter->getType();
-        $typeName = $type instanceof ReflectionNamedType ? $type->getName() : 'string';
+        $typeName = 'string';
+
+        if ($type instanceof ReflectionNamedType) {
+            $typeName = $type->getName();
+        }
+
         $hasDefault = $parameter->isDefaultValueAvailable();
+        $default = null;
+
+        if ($hasDefault) {
+            $default = $parameter->getDefaultValue();
+        }
+
         // ReflectionParameter::allowsNull() is deprecated in PHP 8.5; an
         // untyped parameter implicitly allows null, otherwise delegate to
         // the type itself.
@@ -88,7 +99,7 @@ final class FieldIntrospector
             'type' => $typeName,
             'nullable' => $nullable,
             'hasDefault' => $hasDefault,
-            'default' => $hasDefault ? $parameter->getDefaultValue() : null,
+            'default' => $default,
             'required' => ! $nullable && ! $hasDefault,
         ];
     }

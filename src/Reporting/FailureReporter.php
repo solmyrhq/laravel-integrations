@@ -34,7 +34,11 @@ final class FailureReporter
         $distinctEndpoints = $this->integration->requests()->since($since)->distinct()->count('endpoint');
 
         $avgDuration = $this->integration->requests()->since($since)->successful()->avg('duration_ms');
-        $avgSuccessfulDurationMs = is_numeric($avgDuration) ? (float) $avgDuration : null;
+        $avgSuccessfulDurationMs = null;
+
+        if (is_numeric($avgDuration)) {
+            $avgSuccessfulDurationMs = (float) $avgDuration;
+        }
 
         [$lastErrorAt, $lastErrorMessage] = $this->lastError($since);
 
@@ -64,14 +68,22 @@ final class FailureReporter
 
         $total = $this->integration->requests()->since($since)->count();
         $failed = $this->integration->requests()->since($since)->failed()->count();
-        $rate = $total > 0 ? ($failed / $total) * 100 : 0.0;
 
         return new FailureRateSnapshot(
-            rate: $rate,
+            rate: self::percentage($failed, $total),
             observedRequests: $total,
             dominantClass: $this->dominantFailureClass($since),
             windowMinutes: $windowMinutes,
         );
+    }
+
+    private static function percentage(int $part, int $total): float
+    {
+        if ($total > 0) {
+            return ($part / $total) * 100;
+        }
+
+        return 0.0;
     }
 
     private function dominantFailureClass(CarbonInterface $since): FailureClass
@@ -90,7 +102,7 @@ final class FailureReporter
     }
 
     /**
-     * @return array{0: ?CarbonInterface, 1: ?string}
+     * @return array{?CarbonInterface, ?string}
      */
     private function lastError(CarbonInterface $since): array
     {
@@ -105,9 +117,11 @@ final class FailureReporter
         }
 
         $error = $row->error;
-        $message = is_array($error) && array_key_exists('message', $error) && is_string($error['message'])
-            ? $error['message']
-            : null;
+        $message = null;
+
+        if (is_array($error) && array_key_exists('message', $error) && is_string($error['message'])) {
+            $message = $error['message'];
+        }
 
         return [$row->created_at, $message];
     }
@@ -146,9 +160,11 @@ final class FailureReporter
             // column existed) is, by definition, an unknown failure — fold it in
             // rather than dropping it, so the breakdown sums to failedRequests.
             $class = $row->failure_class;
-            $key = is_string($class) && array_key_exists($class, $result)
-                ? $class
-                : FailureClass::Unknown->value;
+            $key = FailureClass::Unknown->value;
+
+            if (is_string($class) && array_key_exists($class, $result)) {
+                $key = $class;
+            }
 
             $result[$key] += (int) $count;
         }
@@ -185,8 +201,7 @@ final class FailureReporter
                 continue;
             }
 
-            $code = $row->response_code;
-            $status = is_numeric($code) ? (int) $code : 0;
+            $status = self::intOrZero($row->response_code);
             $bucket = match (true) {
                 $status === 429 => '429',
                 $status >= 500 => '5xx',
@@ -258,19 +273,26 @@ final class FailureReporter
         $result = [];
 
         foreach (self::statusCountsByOperation($rows) as $operation => $counts) {
-            $items = $distinctItems[$operation] ?? 0;
-
             $result[$operation] = new OperationFailureBreakdown(
                 operation: $operation,
                 total: $counts['total'],
                 successful: $counts['successful'],
                 partial: $counts['partial'],
                 failed: $counts['failed'],
-                distinctItems: is_numeric($items) ? (int) $items : 0,
+                distinctItems: self::intOrZero($distinctItems[$operation] ?? 0),
             );
         }
 
         return $result;
+    }
+
+    private static function intOrZero(mixed $value): int
+    {
+        if (is_numeric($value)) {
+            return (int) $value;
+        }
+
+        return 0;
     }
 
     /**

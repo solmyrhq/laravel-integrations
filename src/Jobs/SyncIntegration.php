@@ -87,10 +87,14 @@ class SyncIntegration implements ShouldQueue
             ->min('created_at');
 
         if ($inFlightSince !== null) {
+            if (! is_string($inFlightSince)) {
+                $inFlightSince = 'an unknown time';
+            }
+
             Log::warning(sprintf(
                 "Sync for integration '%s' skipped: a previous batch has been in flight since %s.",
                 $integration->name,
-                is_string($inFlightSince) ? $inFlightSince : 'an unknown time',
+                $inFlightSince,
             ));
 
             return;

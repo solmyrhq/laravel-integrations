@@ -104,4 +104,46 @@ class IntegrationManagerTest extends TestCase
         $this->assertTrue($manager->has('test'));
         $this->assertInstanceOf(TestProvider::class, $manager->provider('test'));
     }
+
+    public function test_the_container_shares_one_manager_until_its_scoped_instances_are_forgotten(): void
+    {
+        config(['integrations.providers' => ['test' => TestProvider::class]]);
+        $this->app->forgetInstance(IntegrationManager::class);
+
+        $manager = $this->app->make(IntegrationManager::class);
+
+        $this->assertSame(['test'], $manager->registered());
+        $this->assertSame($manager, $this->app->make(IntegrationManager::class));
+        $this->assertSame($manager, app(IntegrationManager::class));
+
+        $this->app->forgetScopedInstances();
+
+        $this->assertNotSame($manager, $this->app->make(IntegrationManager::class));
+    }
+
+    public function test_the_shared_manager_resolves_providers_through_the_application_container(): void
+    {
+        $provider = new TestProvider;
+        $this->app->instance(TestProvider::class, $provider);
+
+        $manager = $this->app->make(IntegrationManager::class);
+        $manager->register('test', TestProvider::class);
+
+        $this->assertSame($provider, $manager->provider('test'));
+    }
+
+    public function test_a_misconfigured_provider_class_fails_on_every_resolution(): void
+    {
+        config(['integrations.providers' => ['test' => 'App\\Nope']]);
+        $this->app->forgetInstance(IntegrationManager::class);
+
+        for ($attempt = 1; $attempt <= 2; $attempt++) {
+            try {
+                $this->app->make(IntegrationManager::class);
+                $this->fail("Resolution {$attempt} accepted a provider class that does not exist.");
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString("'App\\Nope' for key 'test' does not exist", $e->getMessage());
+            }
+        }
+    }
 }

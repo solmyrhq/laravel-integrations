@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Integrations\Support\Config;
+use Integrations\Support\InputLimitDetector;
 use Symfony\Component\HttpFoundation\HeaderBag;
 
 /**
@@ -118,10 +119,16 @@ class IntegrationWebhook extends Model
             }
         }
 
-        [$fields, $formFits] = self::parseWithinInputLimits(fn (): array => $this->formFields($headers));
+        [$fields, $formFits] = InputLimitDetector::parse(fn (): array => $this->formFields($headers));
 
-        [$request, $queryFits] = self::parseWithinInputLimits(fn (): Request => Request::create(
-            uri: $this->query === null ? '/' : '/?'.$this->query,
+        $uri = '/';
+
+        if ($this->query !== null) {
+            $uri = '/?'.$this->query;
+        }
+
+        [$request, $queryFits] = InputLimitDetector::parse(fn (): Request => Request::create(
+            uri: $uri,
             method: $this->method,
             parameters: $fields,
             content: $this->payload,
@@ -134,39 +141,6 @@ class IntegrationWebhook extends Model
         $request->headers->replace($headers->all());
 
         return [$request, $formFits && $queryFits];
-    }
-
-    /**
-     * @template T
-     *
-     * @param  callable(): T  $parse
-     *
-     * @param-immediately-invoked-callable $parse
-     *
-     * @return array{T, bool}
-     */
-    private static function parseWithinInputLimits(callable $parse): array
-    {
-        $fits = true;
-        $previous = null;
-
-        $previous = set_error_handler(static function (int $level, string $message, string $file = '', int $line = 0) use (&$fits, &$previous): bool {
-            if ($level === E_WARNING && str_contains($message, 'Input variable')) {
-                $fits = false;
-
-                return true;
-            }
-
-            return is_callable($previous) && $previous($level, $message, $file, $line) !== false;
-        });
-
-        try {
-            $result = $parse();
-        } finally {
-            restore_error_handler();
-        }
-
-        return [$result, $fits];
     }
 
     /**
@@ -196,10 +170,15 @@ class IntegrationWebhook extends Model
     public function markProcessing(): bool
     {
         $loaded = $this->getAttribute('attempts');
-        $attempts = (is_int($loaded) ? $loaded : 0) + 1;
+
+        if (! is_int($loaded)) {
+            $loaded = 0;
+        }
+
+        $attempts = $loaded + 1;
 
         $claimed = $this->transition(
-            [['status', '=', 'pending'], ['attempts', '=', $attempts - 1]],
+            [['status', '=', 'pending'], ['attempts', '=', $loaded]],
             ['status' => 'processing', 'attempts' => $attempts, 'error' => null, 'processed_at' => null],
         );
 

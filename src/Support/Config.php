@@ -8,23 +8,17 @@ final class Config
 {
     public static function tablePrefix(): string
     {
-        $value = config('integrations.table_prefix', 'integration');
-
-        return is_string($value) && $value !== '' ? $value : 'integration';
+        return self::nonEmptyString(config('integrations.table_prefix', 'integration'), 'integration');
     }
 
     public static function cachePrefix(): string
     {
-        $value = config('integrations.cache_prefix', 'integrations');
-
-        return is_string($value) && $value !== '' ? $value : 'integrations';
+        return self::nonEmptyString(config('integrations.cache_prefix', 'integrations'), 'integrations');
     }
 
     public static function webhookPrefix(): string
     {
-        $value = config('integrations.webhook.prefix', 'integrations');
-
-        return is_string($value) && $value !== '' ? $value : 'integrations';
+        return self::nonEmptyString(config('integrations.webhook.prefix', 'integrations'), 'integrations');
     }
 
     /**
@@ -32,23 +26,17 @@ final class Config
      */
     public static function webhookMiddleware(): array
     {
-        $value = config('integrations.webhook.middleware', []);
-
-        return is_array($value) ? array_values(array_filter($value, 'is_string')) : [];
+        return self::stringList(config('integrations.webhook.middleware', []), []);
     }
 
     public static function webhookQueue(): string
     {
-        $value = config('integrations.webhook.queue', 'default');
-
-        return is_string($value) && $value !== '' ? $value : 'default';
+        return self::nonEmptyString(config('integrations.webhook.queue', 'default'), 'default');
     }
 
     public static function oauthRoutePrefix(): string
     {
-        $value = config('integrations.oauth.route_prefix', 'integrations');
-
-        return is_string($value) && $value !== '' ? $value : 'integrations';
+        return self::nonEmptyString(config('integrations.oauth.route_prefix', 'integrations'), 'integrations');
     }
 
     /**
@@ -56,9 +44,7 @@ final class Config
      */
     public static function oauthMiddleware(): array
     {
-        $value = config('integrations.oauth.middleware', ['web']);
-
-        return is_array($value) ? array_values(array_filter($value, 'is_string')) : ['web'];
+        return self::stringList(config('integrations.oauth.middleware', ['web']), ['web']);
     }
 
     /**
@@ -66,9 +52,7 @@ final class Config
      */
     public static function oauthCallbackMiddleware(): array
     {
-        $value = config('integrations.oauth.callback_middleware', ['web']);
-
-        return is_array($value) ? array_values(array_filter($value, 'is_string')) : ['web'];
+        return self::stringList(config('integrations.oauth.callback_middleware', ['web']), ['web']);
     }
 
     public static function oauthStateTtl(): int
@@ -80,7 +64,11 @@ final class Config
     {
         $value = config('integrations.oauth.success_redirect', '/integrations');
 
-        return is_string($value) ? $value : '/integrations';
+        if (! is_string($value)) {
+            return '/integrations';
+        }
+
+        return $value;
     }
 
     public static function oauthRefreshLockTtl(): int
@@ -118,7 +106,11 @@ final class Config
     {
         $value = config('integrations.mappings.collation');
 
-        return is_string($value) && $value !== '' ? $value : null;
+        if (is_string($value) && $value !== '') {
+            return $value;
+        }
+
+        return null;
     }
 
     public static function syncQueue(?string $provider = null): string
@@ -130,9 +122,7 @@ final class Config
             }
         }
 
-        $value = config('integrations.sync.queue', 'default');
-
-        return is_string($value) && $value !== '' ? $value : 'default';
+        return self::nonEmptyString(config('integrations.sync.queue', 'default'), 'default');
     }
 
     public static function syncLockTtl(): int
@@ -173,18 +163,8 @@ final class Config
     public static function syncItemBackoff(): array
     {
         $default = [10, 30, 120, 300, 900];
-        $value = config('integrations.sync.item_backoff', $default);
 
-        if (! is_array($value)) {
-            return $default;
-        }
-
-        $backoff = array_values(array_filter(
-            $value,
-            static fn (mixed $seconds): bool => is_int($seconds) && $seconds >= 0,
-        ));
-
-        return $backoff === [] ? $default : $backoff;
+        return self::backoffSchedule(config('integrations.sync.item_backoff', $default), $default);
     }
 
     /**
@@ -255,9 +235,7 @@ final class Config
      */
     public static function rateLimitOverridesEnabled(): bool
     {
-        $value = config('integrations.rate_limiting.overrides_enabled', true);
-
-        return is_bool($value) ? $value : true;
+        return self::boolean(config('integrations.rate_limiting.overrides_enabled', true), true);
     }
 
     public static function retryAfterMaxMs(): int
@@ -267,9 +245,7 @@ final class Config
 
     public static function circuitBreakerEnabled(): bool
     {
-        $value = config('integrations.circuit_breaker.enabled', true);
-
-        return is_bool($value) ? $value : true;
+        return self::boolean(config('integrations.circuit_breaker.enabled', true), true);
     }
 
     public static function circuitBreakerThreshold(): int
@@ -289,9 +265,11 @@ final class Config
      */
     public static function circuitBreakerStrategy(): string
     {
-        $value = config('integrations.circuit_breaker.strategy', 'rate');
+        if (config('integrations.circuit_breaker.strategy', 'rate') === 'count') {
+            return 'count';
+        }
 
-        return $value === 'count' ? 'count' : 'rate';
+        return 'rate';
     }
 
     public static function circuitBreakerTimeWindow(): int
@@ -315,9 +293,7 @@ final class Config
      */
     public static function circuitOverridesEnabled(): bool
     {
-        $value = config('integrations.circuit_breaker.overrides_enabled', true);
-
-        return is_bool($value) ? $value : true;
+        return self::boolean(config('integrations.circuit_breaker.overrides_enabled', true), true);
     }
 
     /**
@@ -326,9 +302,7 @@ final class Config
      */
     public static function anomalyEnabled(): bool
     {
-        $value = config('integrations.observability.anomaly_enabled', true);
-
-        return is_bool($value) ? $value : true;
+        return self::boolean(config('integrations.observability.anomaly_enabled', true), true);
     }
 
     /** Rolling window (minutes) the anomaly evaluator measures the failure rate over. */
@@ -356,9 +330,7 @@ final class Config
      */
     public static function incidentsEnabled(): bool
     {
-        $value = config('integrations.observability.incidents_enabled', true);
-
-        return is_bool($value) ? $value : true;
+        return self::boolean(config('integrations.observability.incidents_enabled', true), true);
     }
 
     /**
@@ -408,7 +380,7 @@ final class Config
             return null;
         }
 
-        return is_int($value) && $value >= 1 ? $value : 50;
+        return self::boundedInt($value, 50, 1);
     }
 
     public static function webhookMaxPayloadBytes(): int
@@ -439,18 +411,8 @@ final class Config
     public static function webhookRetryBackoff(): array
     {
         $default = [60, 300, 1800, 7200, 21600];
-        $value = config('integrations.webhook.retry_backoff', $default);
 
-        if (! is_array($value)) {
-            return $default;
-        }
-
-        $backoff = array_values(array_filter(
-            $value,
-            static fn (mixed $seconds): bool => is_int($seconds) && $seconds >= 0,
-        ));
-
-        return $backoff === [] ? $default : $backoff;
+        return self::backoffSchedule(config('integrations.webhook.retry_backoff', $default), $default);
     }
 
     /**
@@ -462,7 +424,11 @@ final class Config
     {
         $value = config('integrations.logging.max_response_bytes');
 
-        return is_int($value) && $value >= 1024 ? $value : null;
+        if (is_int($value) && $value >= 1024) {
+            return $value;
+        }
+
+        return null;
     }
 
     public static function pruningRequestsDays(): int
@@ -509,6 +475,63 @@ final class Config
 
     private static function boundedInt(mixed $value, int $default, int $min): int
     {
-        return is_int($value) && $value >= $min ? $value : $default;
+        if (is_int($value) && $value >= $min) {
+            return $value;
+        }
+
+        return $default;
+    }
+
+    private static function boolean(mixed $value, bool $default): bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        return $default;
+    }
+
+    private static function nonEmptyString(mixed $value, string $default): string
+    {
+        if (is_string($value) && $value !== '') {
+            return $value;
+        }
+
+        return $default;
+    }
+
+    /**
+     * @param  list<string>  $default
+     * @return list<string>
+     */
+    private static function stringList(mixed $value, array $default): array
+    {
+        if (! is_array($value)) {
+            return $default;
+        }
+
+        return array_values(array_filter($value, 'is_string'));
+    }
+
+    /**
+     * @param  non-empty-list<int>  $default
+     * @return non-empty-list<int>
+     */
+    private static function backoffSchedule(mixed $value, array $default): array
+    {
+        if (! is_array($value)) {
+            return $default;
+        }
+
+        $backoff = array_values(array_filter(
+            $value,
+            static fn (mixed $seconds): bool => is_int($seconds) && $seconds >= 0,
+        ));
+
+        if ($backoff === []) {
+            return $default;
+        }
+
+        return $backoff;
     }
 }

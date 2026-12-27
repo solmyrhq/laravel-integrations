@@ -157,7 +157,11 @@ trait ManagesResilienceOverrides
 
         $provider = $this->provider();
 
-        return $provider instanceof DeclaresRateLimit ? $provider->defaultRateLimit() : null;
+        if ($provider instanceof DeclaresRateLimit) {
+            return $provider->defaultRateLimit();
+        }
+
+        return null;
     }
 
     private function forgetExpiredCircuitOverride(): void
