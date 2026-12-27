@@ -6,6 +6,7 @@ namespace Integrations\Tests\Unit;
 
 use Integrations\IntegrationManager;
 use Integrations\Models\Integration;
+use Integrations\Tests\Fixtures\PlainProvider;
 use Integrations\Tests\Fixtures\TestProvider;
 use Integrations\Tests\TestCase;
 
@@ -77,6 +78,21 @@ class OAuthHelpersTest extends TestCase
         $integration->refresh();
 
         $this->assertFalse($integration->tokenExpiresSoon());
+    }
+
+    public function test_a_provider_without_oauth_uses_a_five_minute_expiry_threshold(): void
+    {
+        app(IntegrationManager::class)->register('plain', PlainProvider::class);
+
+        foreach ([[290, true], [310, false]] as [$seconds, $expiresSoon]) {
+            $integration = Integration::create([
+                'provider' => 'plain',
+                'name' => "Expires in {$seconds}s",
+                'credentials' => ['token_expires_at' => now()->addSeconds($seconds)->toIso8601String()],
+            ]);
+
+            $this->assertSame($expiresSoon, $integration->refresh()->tokenExpiresSoon());
+        }
     }
 
     public function test_refresh_token_if_needed(): void

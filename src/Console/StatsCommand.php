@@ -7,6 +7,7 @@ namespace Integrations\Console;
 use Illuminate\Console\Command;
 use Integrations\Models\Integration;
 use Integrations\Models\IntegrationLog;
+use Integrations\Reporting\FailureSummary;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
 class StatsCommand extends Command
@@ -37,18 +38,7 @@ class StatsCommand extends Command
             $requests7d = $integration->requests()->recent(168)->count();
             $requests30d = $integration->requests()->recent(720)->count();
 
-            $errorRate = $requests24h > 0
-                ? round($summary->failureRate(), 1).'%'
-                : 'N/A';
-
-            $avgLatencyStr = $summary->avgSuccessfulDurationMs !== null
-                ? round($summary->avgSuccessfulDurationMs).'ms'
-                : 'N/A';
-
             $cacheHits = (int) $integration->requests()->recent(24)->sum('cache_hits');
-            $cacheRatio = ($requests24h + $cacheHits) > 0
-                ? round(($cacheHits / ($requests24h + $cacheHits)) * 100, 1).'%'
-                : 'N/A';
 
             $syncLogs = $integration->logs()->forOperation('sync')->recent(168);
             $syncSuccess = (clone $syncLogs)->where('status', IntegrationLog::STATUS_SUCCESS)->count();
@@ -63,9 +53,9 @@ class StatsCommand extends Command
                 (string) $requests24h,
                 (string) $requests7d,
                 (string) $requests30d,
-                $errorRate,
-                $avgLatencyStr,
-                $cacheRatio,
+                $this->errorRateLabel($summary),
+                $this->latencyLabel($summary),
+                $this->cacheRatioLabel($requests24h, $cacheHits),
                 $syncStr,
             ];
         }
@@ -76,5 +66,34 @@ class StatsCommand extends Command
         );
 
         return self::SUCCESS;
+    }
+
+    private function errorRateLabel(FailureSummary $summary): string
+    {
+        if ($summary->totalRequests > 0) {
+            return round($summary->failureRate(), 1).'%';
+        }
+
+        return 'N/A';
+    }
+
+    private function latencyLabel(FailureSummary $summary): string
+    {
+        if ($summary->avgSuccessfulDurationMs === null) {
+            return 'N/A';
+        }
+
+        return round($summary->avgSuccessfulDurationMs).'ms';
+    }
+
+    private function cacheRatioLabel(int $requests, int $cacheHits): string
+    {
+        $lookups = $requests + $cacheHits;
+
+        if ($lookups > 0) {
+            return round(($cacheHits / $lookups) * 100, 1).'%';
+        }
+
+        return 'N/A';
     }
 }

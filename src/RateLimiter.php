@@ -125,7 +125,11 @@ final class RateLimiter
     {
         $value = Cache::get($this->suppressKey());
 
-        return is_numeric($value) ? (int) $value : null;
+        if (! is_numeric($value)) {
+            return null;
+        }
+
+        return (int) $value;
     }
 
     private function suppressKey(): string
@@ -234,7 +238,11 @@ final class RateLimiter
     {
         $raw = Cache::get($key, 0);
 
-        return is_numeric($raw) ? (int) $raw : 0;
+        if (! is_numeric($raw)) {
+            return 0;
+        }
+
+        return (int) $raw;
     }
 
     private function bucketKey(int $windowStart): string

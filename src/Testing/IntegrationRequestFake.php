@@ -147,9 +147,11 @@ class IntegrationRequestFake
             throw $response;
         }
 
-        $raw = $response instanceof ResponseSequence
-            ? $response->next()
-            : ($response instanceof Closure ? $response() : $response);
+        $raw = match (true) {
+            $response instanceof ResponseSequence => $response->next(),
+            $response instanceof Closure => $response(),
+            default => $response,
+        };
 
         if ($raw !== null && $responseClass !== null) {
             return $responseClass::from($raw);
@@ -352,9 +354,11 @@ class IntegrationRequestFake
             default => 1,
         };
 
-        $specificity = $isWildcard
-            ? mb_substr_count($pattern, '/') * 100 - mb_substr_count($pattern, '*')
-            : PHP_INT_MAX;
+        $specificity = PHP_INT_MAX;
+
+        if ($isWildcard) {
+            $specificity = mb_substr_count($pattern, '/') * 100 - mb_substr_count($pattern, '*');
+        }
 
         return [$priority, $specificity];
     }

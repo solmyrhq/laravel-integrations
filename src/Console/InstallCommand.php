@@ -69,7 +69,11 @@ class InstallCommand extends Command
         // check later fails and the user declines, we restore these attributes
         // instead of deleting the row, so an update can't nuke previously
         // working credentials.
-        $previousState = $existing !== null ? $this->snapshot($existing) : null;
+        $previousState = null;
+
+        if ($existing !== null) {
+            $previousState = $this->snapshot($existing);
+        }
 
         $credentials = $this->gatherValues(
             'credential',
@@ -93,10 +97,13 @@ class InstallCommand extends Command
 
         $integration = $this->persistIntegration($providerKey, $name, $credentials, $metadata);
 
-        $this->info($existing !== null
-            ? "Updated integration '{$name}' (provider '{$providerKey}')."
-            : "Installed integration '{$name}' (provider '{$providerKey}').",
-        );
+        $verb = 'Installed';
+
+        if ($existing !== null) {
+            $verb = 'Updated';
+        }
+
+        $this->info("{$verb} integration '{$name}' (provider '{$providerKey}').");
 
         if ($provider instanceof HasHealthCheck) {
             $this->runHealthCheck($provider, $integration, $force, $previousState);
@@ -129,7 +136,11 @@ class InstallCommand extends Command
             return $metadata->toArray();
         }
 
-        return is_array($metadata) ? $metadata : [];
+        if (is_array($metadata)) {
+            return $metadata;
+        }
+
+        return [];
     }
 
     private function stringArgument(string $name): ?string
@@ -348,9 +359,11 @@ class InstallCommand extends Command
     {
         $question = "{$label}: {$name}";
 
-        $raw = $this->isSensitive($name)
-            ? $this->secret($question)
-            : $this->ask($question);
+        if ($this->isSensitive($name)) {
+            $raw = $this->secret($question);
+        } else {
+            $raw = $this->ask($question);
+        }
 
         if (! is_string($raw) || $raw === '') {
             return null;
@@ -384,7 +397,11 @@ class InstallCommand extends Command
     {
         $parsed = filter_var($raw, FILTER_VALIDATE_INT);
 
-        return $parsed === false ? $raw : $parsed;
+        if ($parsed === false) {
+            return $raw;
+        }
+
+        return $parsed;
     }
 
     private function castBool(string $raw): bool|string

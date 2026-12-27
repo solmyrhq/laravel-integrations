@@ -37,12 +37,14 @@ class BinaryGuard
      * body was binary. The cache layer can't decode binary, so the row
      * shouldn't become a cache source.
      *
-     * @return array{0: ?string, 1: ?CarbonInterface}
+     * @return array{?string, ?CarbonInterface}
      */
     public static function sanitizeResponseBody(?string $value, ?CarbonInterface $cacheFor): array
     {
-        return self::isBinary($value)
-            ? [self::sanitize($value), null]
-            : [$value, $cacheFor];
+        if (self::isBinary($value)) {
+            return [self::sanitize($value), null];
+        }
+
+        return [$value, $cacheFor];
     }
 }

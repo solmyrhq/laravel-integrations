@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Integrations;
 
-use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -39,8 +38,8 @@ class IntegrationsServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__.'/../config/integrations.php', 'integrations');
 
-        $this->app->scoped(IntegrationManager::class, function (Container $app): IntegrationManager {
-            $manager = new IntegrationManager($app);
+        $this->app->scoped(IntegrationManager::class, function (): IntegrationManager {
+            $manager = new IntegrationManager(app());
 
             foreach (Config::providers() as $key => $class) {
                 if (! class_exists($class)) {

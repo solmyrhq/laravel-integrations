@@ -46,7 +46,12 @@ trait HandlesPendingRequest
 
     public function withCache(CarbonInterface|int $ttl, bool $serveStale = false): static
     {
-        $this->cacheFor = is_int($ttl) ? now()->addSeconds($ttl) : $ttl;
+        if (is_int($ttl)) {
+            $this->cacheFor = now()->addSeconds($ttl);
+        } else {
+            $this->cacheFor = $ttl;
+        }
+
         $this->serveStale = $serveStale;
 
         return $this;

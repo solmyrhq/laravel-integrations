@@ -41,6 +41,10 @@ final readonly class FailureSummary
     /** Failed share of all requests in the window, as a percentage (0–100). */
     public function failureRate(): float
     {
-        return $this->totalRequests > 0 ? ($this->failedRequests / $this->totalRequests) * 100 : 0.0;
+        if ($this->totalRequests > 0) {
+            return ($this->failedRequests / $this->totalRequests) * 100;
+        }
+
+        return 0.0;
     }
 }

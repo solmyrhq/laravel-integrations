@@ -257,6 +257,33 @@ class InstallCommandTest extends TestCase
         $this->assertSame('us-east-1', $credentials['region']);
     }
 
+    public function test_failed_health_check_on_update_restores_metadata_stored_as_an_array(): void
+    {
+        Integration::create([
+            'provider' => 'installable',
+            'name' => 'Installable',
+            'credentials' => ['api_key' => 'old-key', 'api_secret' => 'old-secret'],
+            'metadata' => ['subdomain' => 'acme'],
+        ]);
+
+        $provider = new InstallableProvider;
+        $provider->healthCheckResult = false;
+        $this->app->instance(InstallableProvider::class, $provider);
+
+        $this->artisan('integrations:install', [
+            'provider' => 'installable',
+            '--credential' => ['api_key=new-key', 'api_secret=new-secret'],
+        ])
+            ->expectsConfirmation(
+                "An integration named 'Installable' already exists for 'installable'. Overwrite its credentials and metadata?",
+                'yes',
+            )
+            ->expectsConfirmation('Keep the integration configured anyway?', 'no')
+            ->assertSuccessful();
+
+        $this->assertSame(['subdomain' => 'acme'], Integration::query()->firstOrFail()->metadata);
+    }
+
     public function test_force_keeps_integration_even_when_health_check_fails(): void
     {
         $provider = new InstallableProvider;

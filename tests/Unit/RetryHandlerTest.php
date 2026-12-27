@@ -182,6 +182,16 @@ class RetryHandlerTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_calculate_delay_ignores_a_retry_after_date_in_the_past(): void
+    {
+        Carbon::setTestNow('2026-04-05 12:00:00');
+
+        $retryDate = Carbon::parse('2026-04-05 11:59:30')->toRfc7231String();
+        $e = GuzzleRequestException::create(new Request('GET', 'https://example.com'), new Response(429, ['Retry-After' => $retryDate]));
+
+        $this->assertSame(30_000, RetryHandler::calculateDelayMs($e, 1));
+    }
+
     public function test_calculate_delay_caps_retry_after_at_configured_max(): void
     {
         config(['integrations.retry.retry_after_max_seconds' => 10]);

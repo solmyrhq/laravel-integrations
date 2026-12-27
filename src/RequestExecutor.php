@@ -219,7 +219,7 @@ final class RequestExecutor
             $relatedTo, $responseCode, $responseData, $responseSuccess,
             $error, $failureClass, $durationMs, $cacheFor,
         );
-        $this->lastCreatedRequestId = is_int($request->getKey()) ? $request->getKey() : null;
+        $this->lastCreatedRequestId = self::requestId($request);
 
         if ($responseSuccess) {
             $this->circuitBreaker->recordSuccess();
@@ -255,12 +255,13 @@ final class RequestExecutor
     private function invokeCallback(Closure $callback, bool $callbackAcceptsContext): mixed
     {
         $context = $this->context;
+        $arguments = self::callbackArguments($context, $callbackAcceptsContext);
 
         if ($context === null) {
             // Defensive: requestWithRetries is only reachable through
             // execute(), which always assigns $this->context first. If we
             // got here without one, something has gone wrong upstream.
-            return $callback();
+            return $callback(...$arguments);
         }
 
         // Save and restore so a closure that nests another integration call
@@ -269,10 +270,33 @@ final class RequestExecutor
         Integration::setCurrentContext($context);
 
         try {
-            return $callbackAcceptsContext ? $callback($context) : $callback();
+            return $callback(...$arguments);
         } finally {
             Integration::setCurrentContext($previousContext);
         }
+    }
+
+    /**
+     * @return list<RequestContext>
+     */
+    private static function callbackArguments(?RequestContext $context, bool $callbackAcceptsContext): array
+    {
+        if ($context === null || ! $callbackAcceptsContext) {
+            return [];
+        }
+
+        return [$context];
+    }
+
+    private static function requestId(IntegrationRequest $request): ?int
+    {
+        $key = $request->getKey();
+
+        if (! is_int($key)) {
+            return null;
+        }
+
+        return $key;
     }
 
     /**
@@ -306,9 +330,11 @@ final class RequestExecutor
 
         $responseCode = ResponseHelper::extractStatusCode($e);
 
-        $result = $serveStale
-            ? $this->cache->serveStale($endpoint, $method, $encodedRequestData, $responseClass)
-            : null;
+        $result = null;
+
+        if ($serveStale) {
+            $result = $this->cache->serveStale($endpoint, $method, $encodedRequestData, $responseClass);
+        }
 
         if ($result === null) {
             $this->integration->recordFailure($failureClass);
@@ -319,7 +345,7 @@ final class RequestExecutor
                 $relatedTo, $responseCode, $responseData, false,
                 $error, $failureClass, $durationMs, $cacheFor,
             );
-            $this->lastCreatedRequestId = is_int($request->getKey()) ? $request->getKey() : null;
+            $this->lastCreatedRequestId = self::requestId($request);
 
             RequestFailed::dispatch($this->integration, $request);
 
@@ -371,6 +397,12 @@ final class RequestExecutor
             $cacheFor,
         );
 
+        $relatedId = null;
+
+        if ($relatedTo !== null) {
+            $relatedId = ModelKey::toString($relatedTo->getKey());
+        }
+
         $request = $this->integration->requests()->create([
             'endpoint' => $endpoint,
             'method' => $method,
@@ -379,8 +411,8 @@ final class RequestExecutor
             'idempotency_key' => $this->context?->idempotencyKey,
             'provider_request_id' => $this->context?->providerRequestId(),
             'retry_of' => $retryOfId,
-            'related_type' => $relatedTo !== null ? $relatedTo->getMorphClass() : null,
-            'related_id' => $relatedTo !== null ? ModelKey::toString($relatedTo->getKey()) : null,
+            'related_type' => $relatedTo?->getMorphClass(),
+            'related_id' => $relatedId,
             'response_code' => $responseCode,
             'response_data' => $responseData,
             'response_success' => $responseSuccess,
@@ -458,9 +490,11 @@ final class RequestExecutor
         ?string $encodedRequestData,
         ?string $responseClass,
     ): mixed {
-        $stale = $tryStale
-            ? $this->cache->serveStale($endpoint, $method, $encodedRequestData, $responseClass)
-            : null;
+        $stale = null;
+
+        if ($tryStale) {
+            $stale = $this->cache->serveStale($endpoint, $method, $encodedRequestData, $responseClass);
+        }
 
         if ($stale !== null) {
             return $stale;

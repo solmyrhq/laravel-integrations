@@ -238,7 +238,11 @@ trait MapsExternalIds
 
         foreach ($externalIds as $externalId) {
             $internalId = $internalIdsByExternalId[$externalId] ?? null;
-            $result[$externalId] = $internalId === null ? null : ($modelsByKey[$internalId] ?? null);
+            $result[$externalId] = null;
+
+            if ($internalId !== null) {
+                $result[$externalId] = $modelsByKey[$internalId] ?? null;
+            }
         }
 
         return collect($result);

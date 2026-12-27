@@ -61,8 +61,14 @@ class RateLimitCommand extends Command
             return self::FAILURE;
         }
 
+        $windowType = RateLimitWindow::Fixed;
+
+        if ($this->option('sliding') === true) {
+            $windowType = RateLimitWindow::Sliding;
+        }
+
         try {
-            $rateLimit = new RateLimit($limit, $window, $this->option('sliding') === true ? RateLimitWindow::Sliding : RateLimitWindow::Fixed);
+            $rateLimit = new RateLimit($limit, $window, $windowType);
         } catch (Throwable $e) {
             $this->error('Invalid rate limit: '.$e->getMessage());
 
@@ -85,18 +91,14 @@ class RateLimitCommand extends Command
 
     private function showStatus(Integration $integration): int
     {
-        // effectiveRateLimit() clears an expired override on the instance, so
-        // the is_array() check below only sees a live one. The global toggle is
-        // the remaining gate: a stored override is inert when overrides are off.
         $effective = $integration->effectiveRateLimit();
-        $hasActiveOverride = Config::rateLimitOverridesEnabled() && is_array($integration->rate_limit_override);
 
         $this->table(['Field', 'Value'], [
             ['Integration', "{$integration->name} (#{$integration->id})"],
-            ['Source', $hasActiveOverride ? 'override' : ($effective !== null ? 'provider' : 'none')],
-            ['Limit', $effective !== null ? (string) $effective->limit : 'unlimited'],
-            ['Window (s)', $effective !== null ? (string) $effective->windowSeconds : '—'],
-            ['Type', $effective !== null ? $effective->window->value : '—'],
+            ['Source', $this->limitSource($integration, $effective)],
+            ['Limit', (string) ($effective->limit ?? 'unlimited')],
+            ['Window (s)', (string) ($effective->windowSeconds ?? '—')],
+            ['Type', $effective->window->value ?? '—'],
             ['Override until', $integration->rate_limit_override_until?->toDateTimeString() ?? '—'],
         ]);
 
@@ -105,6 +107,20 @@ class RateLimitCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    private function limitSource(Integration $integration, ?RateLimit $effective): string
+    {
+        // effectiveRateLimit() has already cleared an expired override from the instance.
+        if (Config::rateLimitOverridesEnabled() && is_array($integration->rate_limit_override)) {
+            return 'override';
+        }
+
+        if ($effective !== null) {
+            return 'provider';
+        }
+
+        return 'none';
     }
 
     /**

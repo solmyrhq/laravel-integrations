@@ -37,7 +37,7 @@ class IntegrationMetadataCast implements CastsAttributes, ComparesCastableAttrib
         }
 
         /** @var array<string, mixed>|null $decoded */
-        $decoded = is_string($value) ? json_decode($value, true) : $value;
+        $decoded = $this->decode($value);
 
         if (! is_array($decoded) || $decoded === []) {
             return null;
@@ -54,6 +54,15 @@ class IntegrationMetadataCast implements CastsAttributes, ComparesCastableAttrib
         }
 
         return $decoded;
+    }
+
+    private function decode(mixed $value): mixed
+    {
+        if (is_string($value)) {
+            return json_decode($value, true);
+        }
+
+        return $value;
     }
 
     private function resolveDataClass(string $provider): ?string

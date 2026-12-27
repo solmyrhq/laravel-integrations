@@ -443,7 +443,7 @@ class Integration extends Model
         ?int $maxAttempts = null,
         ?string $idempotencyKey = null,
     ): mixed {
-        $maxAttempts ??= mb_strtoupper($method) === 'GET' ? 3 : 1;
+        $maxAttempts ??= self::defaultMaxAttempts($method);
 
         if ($maxAttempts < 1) {
             throw new InvalidArgumentException('$maxAttempts must be at least 1.');
@@ -457,7 +457,11 @@ class Integration extends Model
             ));
         }
 
-        $encodedRequestData = is_array($requestData) ? json_encode($requestData, JSON_THROW_ON_ERROR) : $requestData;
+        if (is_array($requestData)) {
+            $encodedRequestData = json_encode($requestData, JSON_THROW_ON_ERROR);
+        } else {
+            $encodedRequestData = $requestData;
+        }
 
         if ($idempotencyKey !== null && ! ($this->provider() instanceof SupportsIdempotency)) {
             Log::warning(
@@ -479,6 +483,15 @@ class Integration extends Model
         );
     }
 
+    private static function defaultMaxAttempts(string $method): int
+    {
+        if (mb_strtoupper($method) === 'GET') {
+            return 3;
+        }
+
+        return 1;
+    }
+
     private function executor(): RequestExecutor
     {
         return $this->executor ??= new RequestExecutor($this);
@@ -490,7 +503,11 @@ class Integration extends Model
 
         $token = $this->credentialsArray()['access_token'] ?? null;
 
-        return is_string($token) ? $token : null;
+        if (! is_string($token)) {
+            return null;
+        }
+
+        return $token;
     }
 
     public function tokenExpiresSoon(): bool
@@ -501,7 +518,11 @@ class Integration extends Model
         }
 
         $provider = $this->provider();
-        $threshold = $provider instanceof HasOAuth2 ? $provider->refreshThreshold() : 300;
+        $threshold = 300;
+
+        if ($provider instanceof HasOAuth2) {
+            $threshold = $provider->refreshThreshold();
+        }
 
         return Carbon::parse($expiresAt)->subSeconds($threshold)->isPast();
     }
@@ -558,7 +579,11 @@ class Integration extends Model
             return $credentials->toArray();
         }
 
-        return is_array($credentials) ? $credentials : [];
+        if (is_array($credentials)) {
+            return $credentials;
+        }
+
+        return [];
     }
 
     /**
@@ -687,11 +712,11 @@ class Integration extends Model
         // against a different one than the run is syncing, and that log mustn't
         // inherit the synced integration's attempt metadata.
         $ambient = self::currentSyncAttempt();
-        $attemptContext = $status === IntegrationLog::STATUS_FAILED
-            && $ambient !== null
-            && $ambient->integrationId === $this->id
-                ? $ambient
-                : null;
+        $attemptContext = null;
+
+        if ($status === IntegrationLog::STATUS_FAILED && $ambient?->integrationId === $this->id) {
+            $attemptContext = $ambient;
+        }
 
         $log = $this->logs()->create([
             'parent_id' => $parentId,
