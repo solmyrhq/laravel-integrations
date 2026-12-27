@@ -155,9 +155,7 @@ Two reasons this matters:
 
 ## Idempotency keys for non-idempotent writes
 
-The core retries GET requests 3 times and non-GET requests once. If a POST reaches the upstream but the response is lost in transit, the retry re-runs the closure and creates a second record: a duplicate refund, a duplicate charge capture, a duplicate dispatched message.
-
-For any state-changing POST where a duplicate would be bad, accept an optional idempotency key parameter on the resource method and pass it through to the builder. Core handles the generation, validation, and persistence:
+Accept an optional `$idempotencyKey` on methods that could create duplicates. Pass it to `withIdempotencyKey()`. The core validates and reserves the caller's key before it sends the request. If the caller passes `null`, the core skips this check.
 
 ```php
 public function create(
@@ -172,11 +170,11 @@ public function create(
         $this->integration
             ->at('payment_intents')
             ->withData($params)
-            ->withIdempotencyKey($idempotencyKey)  // null -> auto-UUID, '' -> throws
+            ->withIdempotencyKey($idempotencyKey)
             ->post(function (RequestContext $ctx) use ($params): PaymentIntent {
                 return $this->sdk()->paymentIntents->create(
                     $params,
-                    ['idempotency_key' => $ctx->idempotencyKey],
+                    $ctx->idempotencyKey === null ? [] : ['idempotency_key' => $ctx->idempotencyKey],
                 );
             }),
         PaymentIntent::class,
@@ -184,13 +182,7 @@ public function create(
 }
 ```
 
-Three things to get right:
-
-- Read the key from `$ctx->idempotencyKey` inside the closure. Core resolves the key once per call and preserves it across inner retries, so all attempts submit the same value to the upstream.
-- Callers re-issuing the same operation across job runs (e.g. a queued job that retries after a crash) should pass a stable key derived from the originating domain event. The auto-generated UUID only protects transient retries inside one adapter call, not retries across separate calls.
-- If the upstream API natively dedupes by key, mark the provider with [`SupportsIdempotency`](/reference/contracts#supportsidempotency) so core doesn't warn about decorative keys. Plumbing the key through is still useful for adapters that don't implement that contract: the value persists on `integration_requests.idempotency_key` for audit, even when the upstream ignores it.
-
-See [Idempotency](/core-concepts/idempotency) for the consumer-facing picture.
+Ask callers to reuse the same key whenever they retry the operation. The core also keeps the key across attempts within one call. If the provider checks keys for duplicates, implement [`SupportsIdempotency`](/reference/contracts#supportsidempotency) and pass `$ctx->idempotencyKey` to the SDK. The [local check](/core-concepts/idempotency) works even when the provider ignores keys.
 
 ## Capturing provider request IDs
 
@@ -310,6 +302,16 @@ Patterns to follow:
 - Use `prepareForPipeline()` to transform raw API responses.
 - Extract nested data (attachments from HTML, fallback values, etc.) in the pipeline.
 - In `rules()`, replace the rule for each non-nullable property that the provider can send as an empty string or an empty array.
+
+### Handling a create response
+
+Let the callback throw when the request fails so the core can release the key. After the provider accepts a request, keep the key even if the adapter cannot build the Data object. Otherwise, a retry could create a duplicate.
+
+For example, return the response from the callback. Skip `as()` and build the Data object after `post()` or `put()` returns. The core then keeps the key even if you throw an exception for a missing ID.
+
+With adapters 8.0.1 or later, you can use `Integrations\Adapters\Concerns\ReadsWriteResponses` for [create methods with integer IDs](/adapters/overview#retrying-writes). Pass the Data class, response, required identifier names and fallback values to `dataFromWrite()`. Supply the values you sent and defaults for other required fields. The helper takes identifiers only from the response. If it cannot build the full object or a fallback, it returns `null`. Handle that result without sending the request again.
+
+Use this helper only for creates. On updates, a caller could overwrite existing values with defaults such as `0` or an empty string.
 
 ### Empty strings and empty arrays
 

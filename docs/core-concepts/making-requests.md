@@ -76,7 +76,7 @@ $issue = $integration
 | `withAttempts(int $max)` | Set max retry attempts |
 | `relatedTo(Model $model)` | Link request to a model |
 | `withData(string\|array $data)` | Attach request data for logging (and as query/body when using the URL shortcut) |
-| `withIdempotencyKey(?string $key = null)` | Tag the request with an idempotency key. Null auto-generates a UUID; see [Idempotency](/core-concepts/idempotency). |
+| `withIdempotencyKey(?string $key)` | Set the [idempotency key](/core-concepts/idempotency) for the request. Passing `null` does nothing. An empty string throws `InvalidArgumentException`. |
 | `retryOf(int $id)` | Mark as retry of a previous request |
 
 ### RequestContext in closures

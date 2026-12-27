@@ -112,7 +112,7 @@ $client = new PostmarkClient($integration);
 | `$client->bounces()`              | `->get($bounceId)`                                                                     | Get a bounce by id. Returns `?PostmarkBounceData`.                                                                       |
 |                                   | `->list($count, $offset, $filters)`                                                    | Page through bounces. Filters: `type`, `inactive`, `emailFilter`, `tag`, `messageId`, `fromdate`, `todate`, `messagestream`. Returns `?PostmarkBounceListResponse`. |
 |                                   | `->activate($bounceId, $idempotencyKey?)`                                              | Reactivate a suppressed address (only when Postmark sets `CanActivate=true`). Returns `bool`.                            |
-|                                   | `->dump($bounceId)`                                                                    | Raw SMTP source for forensic debugging. Returns `?string`.                                                              |
+|                                   | `->dump($bounceId)`                                                                    | Get the raw SMTP source for a bounce. The method returns an empty string if Postmark has no source. If the request fails, it returns `null` outside debug mode and throws in debug mode. |
 | `$client->suppressions()`         | `->list($messageStream?, $filters)`                                                    | Per-stream suppression dump. Filters: `suppressionReason`, `origin`, `fromDate`, `toDate`, `emailAddress`. Returns `?PostmarkSuppressionListResponse`. |
 |                                   | `->create($emails, $messageStream?, $idempotencyKey?)`                                 | Manually suppress recipients. Returns `bool` after inspecting Postmark's per-recipient `Status`; rejected addresses log a warning and the call returns `false`. |
 |                                   | `->delete($emails, $messageStream?, $idempotencyKey?)`                                 | Lift suppressions where Postmark allows it (Customer-origin manual, Recipient-origin hard bounces). Same per-recipient result handling as `create()`. |
@@ -123,16 +123,16 @@ $client = new PostmarkClient($integration);
 | `$client->serverStats()`          | `->overview($fromDate?, $toDate?, $tag?, $messageStream?)`                             | Aggregate outbound stats. Validates dates against `YYYY-MM-DD` locally before forwarding. Returns `?PostmarkOutboundStatsData`. |
 | `$client->webhookEndpoints()`     | `->list($messageStream?)`                                                              | List webhook subscriptions. Returns `?PostmarkWebhookEndpointListResponse`. Bypasses the SDK's listing because it strips Triggers/HttpAuth blocks. |
 |                                   | `->get($id)`                                                                           | Get a single webhook subscription. Returns `?PostmarkWebhookEndpointData`.                                              |
-|                                   | `->create($url, $messageStream?, $httpAuth?, $httpHeaders?, $triggers?, $idempotencyKey?)` | Register a new webhook. Returns `?PostmarkWebhookEndpointData`.                                                     |
+|                                   | `->create($url, $messageStream?, $httpAuth?, $httpHeaders?, $triggers?, $idempotencyKey?)` | Register a webhook. The method returns `?PostmarkWebhookEndpointData`. Postmark may have registered the webhook even if the method [returns `null`](/adapters/overview#retrying-writes). |
 |                                   | `->delete($id, $idempotencyKey?)`                                                      | Delete a webhook subscription. Returns `bool`.                                                                          |
 
-All methods route through the fluent `at(...)->as(...)->get()/post()` builder (`Integration::request()` under the hood), so every call is logged, rate-limited, retried, and tracked against the integration's health. Date filters (`fromdate`/`todate` on stats, etc.) are validated locally with `Carbon::hasFormat()` before the SDK sees them, giving a clear `InvalidArgumentException` instead of a 422 round-trip.
+All methods use the integration's request builder. The core logs each request, applies rate limits and tracks the integration's health. `serverStats()->overview()` checks date filters with `Carbon::hasFormat()` and throws `InvalidArgumentException` for invalid dates before it calls the SDK.
 
 When `messagestream` is omitted from a list call, the resource falls back to the integration's metadata default (`outbound` unless overridden), not to the SDK's hardcoded default. This matters for tenants on a non-default stream like `broadcasts`.
 
 ## Authenticated identity
 
-`PostmarkProvider` implements [`IdentifiesAuthenticatedUser`](/reference/contracts#identifiesauthenticateduser). A server token is scoped to one server, so the server is the principal: [`$integration->authenticatedUser()`](/features/authenticated-identity) calls `GET /server` and maps it onto the provider-agnostic `AuthenticatedUser`.
+`PostmarkProvider` implements [`IdentifiesAuthenticatedUser`](/reference/contracts#identifiesauthenticateduser). [`$integration->authenticatedUser()`](/features/authenticated-identity) calls `GET /server` and returns an `AuthenticatedUser` for the server that owns the token.
 
 ```php
 $me = $integration->authenticatedUser(cacheFor: now()->addDay());
@@ -140,7 +140,7 @@ $me->id;    // Postmark server id
 $me->name;  // server name
 ```
 
-Because the principal is a server rather than a person, `username` and `email` are null.
+The provider sets `username` and `email` to `null`. With adapters 8.0.1 or later, it also sets `name` to `null` if the server has no name.
 
 ## Health check
 
@@ -177,13 +177,9 @@ Postmark's PHP SDK doesn't expose response headers to callers, so `integration_r
 
 ## Idempotency
 
-Bounce reactivation, suppression mutations, and webhook-endpoint writes accept an optional `$idempotencyKey`. Pass a stable, application-meaningful value (e.g. `"reactivate-bounce:{$bounceId}"`, `"suppress:order-{$order->id}"`) when you need at-most-once execution.
+You can pass `$idempotencyKey` when you reactivate a bounce, add or remove suppressions, or create or delete a webhook. If Postmark registers the webhook without returning a usable `ID`, the package keeps the key. [Reuse it on retries](/adapters/overview#retrying-writes) to avoid registering the webhook twice.
 
-The package writes a row in `integration_idempotency_keys` before the call fires. A second call with the same key throws `Integrations\Exceptions\IdempotencyConflict`, which carries the prior response on `$e->priorResponse` so you can [recover the original result](/core-concepts/idempotency#recovering-on-conflict) without re-fetching. Postmark doesn't natively dedupe by header (`PostmarkProvider` doesn't implement `SupportsIdempotency`), so the local row is the only protection here.
-
-Keys are capped at 191 characters and the row stays in place until `integrations:prune` removes it (default 90 days, configurable via `pruning.idempotency_keys_days`). If you need at-most-once across queue retries that may run later than that, raise the retention above your longest retry window.
-
-Pass `null` (the default) to skip idempotency entirely. See [Idempotency](/core-concepts/idempotency) for the full picture.
+With adapters 8.0.1 or later, `webhookEndpoints()->create()` can return a fallback endpoint. The adapter uses the `ID` from the response and the URL, message stream and settings it sent. It sets each optional field you omitted (`HttpAuth`, `HttpHeaders` or `Triggers`) to `null`.
 
 ## Enums
 
