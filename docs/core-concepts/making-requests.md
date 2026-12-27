@@ -38,14 +38,21 @@ If you cache an untyped response and the response is an object, a warning is log
 
 ### URL shortcut
 
-Untyped terminal verbs accept a URL string instead of a closure. The builder uses Laravel's HTTP client to make the call. An array `withData()` becomes a query string on `GET` and a JSON body on other methods; a string `withData()` is sent as the raw body on non-`GET` requests:
+Untyped terminal verbs accept a URL string instead of a closure. The builder uses Laravel's HTTP client to make the call.
+
+For `GET`, the builder keeps the URL's query string if you omit `withData()` or pass a string or an empty array. If you pass a non-empty array to `withData()`, Laravel's HTTP client replaces the entire query string with those parameters.
+
+When you use [`withCache()`](/core-concepts/response-caching#how-it-works), put all query parameters in `withData()`. For each integration, the cache uses the endpoint you pass to `at()`, the HTTP method and a hash of the request data. It ignores the URL you pass to `get()`. For example, `/tickets?page=1` and `/tickets?page=2` share a cache entry if you use the same endpoint and omit `withData()` for both.
 
 ```php
-$response = $integration
-    ->at('/repos/{owner}/{repo}/issues')
-    ->withData(['state' => 'open'])
-    ->get('https://api.github.com/repos/acme/widgets/issues');
+$tickets = $integration
+    ->at('/tickets')
+    ->withCache(3600)
+    ->withData(['page' => 2])
+    ->get('https://api.example.com/tickets');
 ```
+
+For other HTTP methods, the builder sends an array as a JSON body and a string as the raw body.
 
 This shortcut is only available on the untyped builder. Typed callers (after `->as(...)`) always pass a closure, since they're typically wrapping an SDK call.
 
