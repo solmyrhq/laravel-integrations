@@ -15,7 +15,7 @@ permissions: {}
 jobs:
     review:
         # zizmor: ignore[stale-action-refs] solmyrhq/actions has no release tags. The pin is a commit on its main branch.
-        uses: solmyrhq/actions/.github/workflows/review.yml@834e083de65dcd5f2958dc619c008c63af70866f
+        uses: solmyrhq/actions/.github/workflows/review.yml@4b642938004d99dc80945b6a13450470b5368433
         permissions:
             actions: read # the Claude review
             contents: write # the Codex and OpenCode reviews
