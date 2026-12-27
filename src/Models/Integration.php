@@ -111,6 +111,14 @@ class Integration extends Model
     /** @var array<string> */
     protected $guarded = [];
 
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'is_active' => true,
+        'health_status' => HealthStatus::Healthy->value,
+        'consecutive_failures' => 0,
+        'consecutive_sync_failures' => 0,
+    ];
+
     private ?RequestExecutor $executor = null;
 
     /**

@@ -184,7 +184,7 @@ class InstallCommand extends Command
      */
     private function persistIntegration(string $providerKey, string $name, array $credentials, array $metadata): Integration
     {
-        $integration = Integration::query()->updateOrCreate(
+        return Integration::query()->updateOrCreate(
             ['provider' => $providerKey, 'name' => $name],
             [
                 'credentials' => $credentials,
@@ -192,14 +192,6 @@ class InstallCommand extends Command
                 'is_active' => true,
             ],
         );
-
-        // Refresh so we pick up DB column defaults (health_status, etc.) that
-        // updateOrCreate doesn't populate on the in-memory instance. Without
-        // this, a downstream recordSuccess() sees health_status=null and
-        // trips the event dispatcher's type check.
-        $integration->refresh();
-
-        return $integration;
     }
 
     /**

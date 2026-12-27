@@ -64,6 +64,13 @@ class IntegrationRequest extends Model
     /** @var array<string> */
     protected $guarded = [];
 
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'response_success' => false,
+        'cache_hits' => 0,
+        'stale_hits' => 0,
+    ];
+
     #[\Override]
     public function getTable(): string
     {
