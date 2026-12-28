@@ -41,6 +41,7 @@ use Integrations\Reporting\FailureSummary;
 use Integrations\RequestContext;
 use Integrations\RequestExecutor;
 use Integrations\Support\Config;
+use Integrations\Support\ErrorRedactor;
 use Integrations\Sync\SyncAttemptContext;
 use Integrations\Testing\IntegrationRequestFake;
 use InvalidArgumentException;
@@ -110,6 +111,14 @@ class Integration extends Model
 
     /** @var array<string> */
     protected $guarded = [];
+
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'is_active' => true,
+        'health_status' => HealthStatus::Healthy->value,
+        'consecutive_failures' => 0,
+        'consecutive_sync_failures' => 0,
+    ];
 
     private ?RequestExecutor $executor = null;
 
@@ -184,7 +193,8 @@ class Integration extends Model
      * Full prior-attempt lookup for the supplied idempotency key. Returns an
      * {@see IdempotencyRecovery} carrying the state of the prior request
      * (no row, empty body, unparseable, or recovered), its row id when one
-     * exists, and the decoded response array on the recovered branch.
+     * exists, and the decoded response array on the recovered branch. A request
+     * that failed after the upstream call returned a response is included.
      *
      * Intended for the {@see IdempotencyConflict} recovery path documented
      * in `docs/core-concepts/idempotency.md` § "Recovering on conflict":
@@ -199,7 +209,7 @@ class Integration extends Model
     {
         $prior = $this->requests()
             ->where('idempotency_key', $key)
-            ->where('response_success', true)
+            ->withResponse()
             ->latest('id')
             ->first();
 
@@ -225,11 +235,10 @@ class Integration extends Model
     }
 
     /**
-     * Replay the response body of the prior, successful keyed call for the
-     * supplied idempotency key. Returns `null` when nothing recoverable is
-     * on file: no row, the row was logged before the call landed, the row
-     * is from a failed attempt, the body was empty, or the persisted JSON
-     * is unparseable.
+     * Replay the response body of the prior keyed call for the supplied
+     * idempotency key. Returns `null` when nothing recoverable is on file: no
+     * row, the row is from a call that failed, the body was empty, or the
+     * persisted JSON is unparseable.
      *
      * Convenience wrapper around {@see getIdempotencyRecovery()} for callers
      * that only need the recovered array and don't want to dispatch on the
@@ -716,6 +725,10 @@ class Integration extends Model
 
         if ($status === IntegrationLog::STATUS_FAILED && $ambient?->integrationId === $this->id) {
             $attemptContext = $ambient;
+        }
+
+        if ($error !== null) {
+            $error = ErrorRedactor::redact($error, $this);
         }
 
         $log = $this->logs()->create([

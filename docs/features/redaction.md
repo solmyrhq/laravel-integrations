@@ -35,8 +35,14 @@ class StripeProvider implements IntegrationProvider, RedactsRequestData
 }
 ```
 
-Fields use dot-notation for nested data and are replaced with `[REDACTED]` in stored request and response data. Redaction happens before persistence, so sensitive values never reach the database. A `*` segment matches every key at its level. For example, with the path `users.*.password`, the package redacts the `password` field of each item in `users`. The package replaces only the configured fields that are in the body. If a body contains none of the configured fields, the package stores it unchanged, byte for byte.
+Use dot notation for nested fields in JSON bodies. A `*` matches every key at that level. For example, `users.*.password` matches the password of each user. The package replaces matching values with `[REDACTED]` before it saves the body. If no field matches, the redactor leaves the body unchanged.
 
-A request whose body contains a field from `sensitiveRequestFields()` is not [cached](/core-concepts/response-caching#requests-that-are-never-cached), and it is not served from the cache. A response whose body contains a field from `sensitiveResponseFields()` is not cached.
+If the package cannot encode the redacted body, it stores an `[UNENCODABLE <exception message>]` marker in its place. This can happen when PHP decodes a number such as `1e999` to `INF`. The encoding error does not fail the request.
 
-To redact a body, the package decodes it, replaces the fields, and encodes it again. PHP decodes a number too large for a float, such as `1e999`, to `INF`, and `json_encode` can't encode `INF`. If the package can't encode the redacted body, it stores an `[UNENCODABLE <exception message>]` marker in place of the whole body. Sensitive values still never reach the database, and the request still succeeds.
+## URLs in errors
+
+The package replaces the username and password in a URL with `[REDACTED]`, even when the provider declares no sensitive fields. It also replaces the values of query parameters that match `sensitiveRequestFields()`. For example, `card.number` matches `card[number]`. The package decodes parameter names before it checks them.
+
+This applies to request error messages and traces, operation errors, sync and webhook errors, and error messages the package prints in its commands. The package leaves earlier rows unchanged. See [which requests skip the cache](/core-concepts/response-caching#requests-that-are-never-cached).
+
+The caller still catches the original exception. Your error tracker and Laravel's `failed_jobs` table can receive the full URL. Keep secrets out of URLs where possible and filter exceptions separately in your own reporting.

@@ -13,6 +13,7 @@ use Integrations\Contracts\HandlesWebhooks;
 use Integrations\Http\WebhookController;
 use Integrations\Models\Integration;
 use Integrations\Models\IntegrationWebhook;
+use Integrations\Support\ErrorRedactor;
 use Integrations\Support\IntegrationContext;
 
 class ProcessWebhook implements ShouldQueue
@@ -62,11 +63,12 @@ class ProcessWebhook implements ShouldQueue
 
             $this->logWebhookOperation($integration, 'success', "Queued webhook from {$integration->provider} processed successfully.");
         } catch (\Throwable $e) {
-            $webhook->markFailed($e->getMessage());
+            $message = ErrorRedactor::redact($e->getMessage(), $integration);
+            $webhook->markFailed($message);
 
-            $this->logWebhookOperation($integration, 'failed', "Queued webhook from {$integration->provider} failed.", $e->getMessage());
+            $this->logWebhookOperation($integration, 'failed', "Queued webhook from {$integration->provider} failed.", $message);
 
-            Log::error("Webhook processing failed for '{$integration->name}': {$e->getMessage()}", [
+            Log::error("Webhook processing failed for '{$integration->name}': {$message}", [
                 'integration_id' => $integration->id,
                 'webhook_id' => $webhook->id,
             ]);

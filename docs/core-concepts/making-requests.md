@@ -38,18 +38,24 @@ If you cache an untyped response and the response is an object, a warning is log
 
 ### URL shortcut
 
-Untyped terminal verbs accept a URL string instead of a closure. The builder uses Laravel's HTTP client to make the call. An array `withData()` becomes a query string on `GET` and a JSON body on other methods; a string `withData()` is sent as the raw body on non-`GET` requests:
+Untyped terminal verbs accept a URL string instead of a closure. The builder uses Laravel's HTTP client to make the call.
+
+For `GET`, the builder keeps the URL's query string if you omit `withData()` or pass a string or an empty array. If you pass a non-empty array to `withData()`, Laravel's HTTP client replaces the entire query string with those parameters.
+
+You can leave query parameters in the URL when you use [`withCache()`](/core-concepts/response-caching#how-it-works). The cache keeps separate entries for `?page=1` and `?page=2` even when you use the same endpoint.
 
 ```php
-$response = $integration
-    ->at('/repos/{owner}/{repo}/issues')
-    ->withData(['state' => 'open'])
-    ->get('https://api.github.com/repos/acme/widgets/issues');
+$tickets = $integration
+    ->at('/tickets')
+    ->withCache(3600)
+    ->get('https://api.example.com/tickets?page=2');
 ```
+
+For other HTTP methods, the builder sends an array as a JSON body and a string as the raw body.
 
 This shortcut is only available on the untyped builder. Typed callers (after `->as(...)`) always pass a closure, since they're typically wrapping an SDK call.
 
-The `endpoint` argument passed to `at()` is a logical identifier. It can be a real HTTP path or an SDK operation name; the value is used for logging, caching, rate-limit bucketing, and matching in the request-fake/assertion layer.
+Use a path or an SDK operation name as the endpoint in `at()`. The package stores that label in the request log and uses it for caching and test assertions. Keep secrets out of the label. [URL redaction](/features/redaction#urls-in-errors) applies to error messages and traces.
 
 ```php
 // SDK-style: the endpoint name is purely a label
@@ -69,7 +75,7 @@ $issue = $integration
 | `withAttempts(int $max)` | Set max retry attempts |
 | `relatedTo(Model $model)` | Link request to a model |
 | `withData(string\|array $data)` | Attach request data for logging (and as query/body when using the URL shortcut) |
-| `withIdempotencyKey(?string $key = null)` | Tag the request with an idempotency key. Null auto-generates a UUID; see [Idempotency](/core-concepts/idempotency). |
+| `withIdempotencyKey(?string $key)` | Set the [idempotency key](/core-concepts/idempotency) for the request. Passing `null` does nothing. An empty string throws `InvalidArgumentException`. |
 | `retryOf(int $id)` | Mark as retry of a previous request |
 
 ### RequestContext in closures

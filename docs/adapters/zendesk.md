@@ -55,8 +55,8 @@ $client = new ZendeskClient($integration);
 | | `->reopen($ticketId, $idempotencyKey?)` | Set ticket status to "open". Returns `?ZendeskTicketData`. |
 | `$client->comments()` | `->list($ticketId, $callback)` | Iterate comments on a ticket (cursor-paginated). Callback receives `ZendeskCommentData`. |
 | | `->newerThan($minId, $callback, $days)` | Find comments with ID > `$minId` across tickets updated in the last `$days` (default 7). For catching missed comments. Callback receives `ZendeskCommentData` and ticket ID. |
-| | `->add($ticketId, $body, $idempotencyKey?)` | Add a public comment. Returns `?ZendeskCommentData`. |
-| | `->addInternalNote($ticketId, $body, $idempotencyKey?)` | Add an internal note (not visible to requester). Returns `?ZendeskCommentData`. |
+| | `->add($ticketId, $comment, $idempotencyKey?)` | Add a public comment. The method returns `?ZendeskCommentData`. If the ticket audit lacks a usable comment ID, it [returns `null`](/adapters/overview#retrying-writes). |
+| | `->addInternalNote($ticketId, $note, $idempotencyKey?)` | Add a private note to the ticket. The method returns `?ZendeskCommentData` and follows the [same retry rules as `add()`](#idempotency). |
 | `$client->users()` | `->get($userId)` | Get a single user. Returns `?ZendeskUserData`. |
 | | `->list($callback?)` | Iterate all users. Returns `Collection<ZendeskUserData>`. |
 | `$client->attachments()` | `->download($url)` | Download attachment bytes by content URL as `?string`. With adapters 8.0.0 or later, uses the [shared download checks](/adapters/overview#downloading-files). See [attachment downloads](/adapters/zendesk#attachment-downloads). |
@@ -100,20 +100,16 @@ Zendesk emits an `X-Zendesk-Request-Id` header that's useful when filing support
 
 ## Idempotency
 
-Ticket close/reopen and comment writes accept an optional `$idempotencyKey`. Pass a stable, application-meaningful value (e.g. `"close-ticket:{$ticketId}"`, `"comment:order-{$order->id}:zendesk"`) when you need at-most-once execution.
+You can pass `$idempotencyKey` when you close or reopen a ticket, add a comment or add an internal note. Use a separate key for each comment or note, even on the same ticket. If the audit lacks a usable comment ID, the package keeps the key. [Reuse that key on retries](/adapters/overview#retrying-writes).
 
-The package writes a row in `integration_idempotency_keys` before the call fires. A second call with the same key throws `Integrations\Exceptions\IdempotencyConflict`, which carries the prior response on `$e->priorResponse` so you can [recover the original result](/core-concepts/idempotency#recovering-on-conflict) without re-fetching. Zendesk doesn't natively dedupe by header (`ZendeskProvider` doesn't implement `SupportsIdempotency`), so the local row is the only protection here.
-
-Keys are capped at 191 characters and the row stays in place until `integrations:prune` removes it (default 90 days, configurable via `pruning.idempotency_keys_days`). If you need at-most-once across queue retries that may run later than that, raise the retention above your longest retry window.
-
-Pass `null` (the default) to skip idempotency entirely. See [Idempotency](/core-concepts/idempotency) for the full picture.
+With adapters 8.0.1 or later, `add()` and `addInternalNote()` can build a fallback comment from the ticket audit. The adapter uses the comment ID, the text and visibility you sent, and an empty list of attachments. It uses `0` for a missing or invalid `author_id` or `audit_id`. If it cannot read `created_at`, it uses the current time. The `original` property holds the comment from the audit.
 
 ## Data classes
 
 | Class | Description |
 |-------|-------------|
 | `ZendeskTicketData` | Ticket with status, requester, assignee, custom fields, satisfaction rating, tags. `subject` and `raw_subject` are empty strings for a ticket created from an email with no subject. Stores original API response. |
-| `ZendeskCommentData` | Comment with body (plain/HTML), attachments, via channel. Has `hasAttachments()` and `getImageAttachments()` helpers. Stores original API response. |
+| `ZendeskCommentData` | The comment includes plain text, HTML, attachments and the channel. The `metadata` array can be empty. Use `hasAttachments()` to check for attachments and `getImageAttachments()` to list images. The `original` property holds the comment data. |
 | `ZendeskUserData` | User with role, org, locale, timezone, phone, photo. Handles email fallback for users without emails via `prepareForPipeline()`. Stores original API response. |
 | `ZendeskAttachmentData` | Attachment with file name, content type, size, dimensions, malware scan result, thumbnails. |
 | `ZendeskCustomFieldData` | Custom field ID + value pair. |

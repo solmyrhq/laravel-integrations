@@ -60,6 +60,11 @@ class IntegrationIncident extends Model
     /** @var array<string> */
     protected $guarded = [];
 
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'status' => self::STATUS_OPEN,
+    ];
+
     #[\Override]
     public function getTable(): string
     {

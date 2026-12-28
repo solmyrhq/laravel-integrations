@@ -45,7 +45,7 @@ $client = new GitHubClient($integration);
 
 | Resource | Method | Description |
 |----------|--------|-------------|
-| `$client->issues()` | `->create($title, $body, $labels, $idempotencyKey?)` | Create an issue. Returns `GitHubIssueData`. |
+| `$client->issues()` | `->create($title, $body, $labels?, $idempotencyKey?)` | Create an issue. The method returns `GitHubIssueData`. It throws [`Github\Exception\RuntimeException`](#idempotency) if the response lacks a usable issue ID or number. |
 | | `->get($number)` | Get a single issue by number. |
 | | `->since($since, $callback)` | Iterate issues updated since a timestamp. Skips PRs. |
 | | `->close($number, $stateReason, $idempotencyKey?)` | Close an issue. Optional state reason (completed, not_planned, duplicate). |
@@ -54,7 +54,7 @@ $client = new GitHubClient($integration);
 | | `->timeline($number, $callback)` | Iterate timeline events (labels, assignments, etc.). |
 | `$client->comments()` | `->list($number, $callback)` | Iterate all comments on an issue. |
 | | `->since($since, $callback)` | Iterate the repository's issue and pull request comments updated since a timestamp, oldest updated first. Callback receives each comment's raw array. Unlike `issues()->since()`, does not skip PRs. Requires adapters 6.1.0 or later. |
-| | `->add($number, $body, $idempotencyKey?)` | Add a comment to an issue. Returns `?GitHubCommentData`. |
+| | `->add($issueNumber, $comment, $idempotencyKey?)` | Add a comment to an issue. The method returns `?GitHubCommentData`. Without a usable comment ID, it [logs a warning and returns `null`](/adapters/overview#retrying-writes). |
 | `$client->assets()` | `->download($url)` | Download asset bytes as `?string`. With adapters 8.0.0 or later, uses the [shared download checks](/adapters/overview#downloading-files) and sends the integration token only to HTTPS GitHub origins. See [asset downloads](/adapters/github#asset-downloads). |
 
 All methods go through `Integration::request()` / `requestAs()` internally, so every API call is logged, health-tracked, and rate-limited. The provider implements `CustomizesRetry` so the core handles retry for GitHub SDK exceptions (rate limits, server errors, connection failures) with method-aware defaults (GET = 3 attempts, non-GET = 1).
@@ -109,7 +109,11 @@ GitHub's `X-GitHub-Request-Id` is captured on `integration_requests.provider_req
 
 ## Idempotency
 
-All `GitHubIssues` write methods (`create()`, `close()`, `reopen()`, `update()`) and `GitHubComments::add()` accept an optional `$idempotencyKey`. Pass a stable, application-meaningful value (e.g. `"open-issue:order-{$order->id}"`, `"close-issue:{$issueNumber}"`) when you need at-most-once execution: the package writes a row in `integration_idempotency_keys` before the call fires, throws `Integrations\Exceptions\IdempotencyConflict` on a second call with the same key. The exception carries the prior response on `$e->priorResponse` so you can [recover the original result](/core-concepts/idempotency#recovering-on-conflict) without re-fetching. GitHub itself doesn't natively dedupe by header (`GitHubProvider` doesn't implement `SupportsIdempotency`), so the local row is the only protection here. Pass `null` (the default) to skip idempotency entirely. See [Idempotency](/core-concepts/idempotency) for the full picture.
+You can pass `$idempotencyKey` to `create()`, `close()`, `reopen()` and `update()` on issues and to `add()` on comments. [Reuse the same key on retries](/adapters/overview#retrying-writes). The package keeps the key if GitHub creates the issue without returning both identifiers. It also keeps the key if GitHub saves the comment without returning its ID.
+
+With adapters 8.0.1 or later, the fallback issue includes the issue ID and number, the title, body and labels you sent, and the state `open`. The fallback comment includes the comment ID and your text.
+
+For both fallback objects, the adapter sets the author's ID to `0` and leaves the login, node ID and URLs empty. It sets `created_at` and `updated_at` to the current time.
 
 ## Data classes
 

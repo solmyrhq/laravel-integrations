@@ -52,15 +52,7 @@ $integration->logs()->topLevel()->get();
 
 ## Using IntegrationContext
 
-Add integration context to your own log statements:
-
-```php
-use Integrations\Support\IntegrationContext;
-
-IntegrationContext::push($integration, 'custom-operation');
-// All Log:: calls now include integration context
-IntegrationContext::clear();
-```
+Use [`IntegrationContext::push()`](/core-concepts/logging#structured-laravel-log-context) to add an integration to your log entries. Pair each call with `IntegrationContext::clear()` in `finally` to restore the surrounding context.
 
 ## Building a dashboard
 
@@ -73,8 +65,8 @@ Integration::where('is_active', true)
     ->get();
 
 // Recent failures by provider
-IntegrationRequest::where('status_code', '>=', 400)
-    ->where('created_at', '>=', now()->subDay())
+IntegrationRequest::failed()
+    ->where('integration_requests.created_at', '>=', now()->subDay())
     ->join('integrations', 'integrations.id', '=', 'integration_requests.integration_id')
     ->groupBy('integrations.provider')
     ->selectRaw('integrations.provider, count(*) as failure_count')

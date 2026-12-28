@@ -38,6 +38,26 @@ Register the adapters you need in `config/integrations.php`:
 ],
 ```
 
+## Retrying writes
+
+Pass a unique `$idempotencyKey` on the first call and reuse it on every retry. The [Zendesk](/adapters/zendesk#idempotency), [GitHub](/adapters/github#idempotency) and [Postmark](/adapters/postmark#idempotency) adapters check keys locally. If you omit the key or pass `null`, the package cannot block a duplicate.
+
+With adapters 8.0.1 or later, five methods can return a fallback object after the provider accepts a request. They add Zendesk comments and internal notes, create GitHub issues and comments, and register Postmark webhooks.
+
+If the adapter cannot build the full object from the response, it reports a `SchemaDriftException`. To build the fallback object, it uses the values it sent and the integer ID from the response. GitHub issues also need an integer issue number. The `original` property holds the response data for the item.
+
+| Outcome | Method result | Idempotency key |
+|---|---|---|
+| The provider accepted the request and the adapter built an object. | The method returns the full object or the fallback object. | The package keeps the key. |
+| The provider accepted the request. The response lacks a usable identifier or the adapter cannot build the fallback object. | GitHub's `issues()->create()` throws `Github\Exception\RuntimeException`. The other four methods log a warning and return `null`. | The package keeps the key. |
+| The provider confirms it rejected the write, or the connection fails before the closure returns. | `issues()->create()` throws. The other four methods throw in debug mode and return `null` otherwise. | The package [tries to release the key](/core-concepts/idempotency#what-happens-when) when the closure throws and the request fails. |
+
+You cannot tell from `null` alone whether the provider created the item. If the package still holds the key for this integration, a retry with that key throws `Integrations\Exceptions\IdempotencyConflict`. The adapter sends no second request. Check [`$e->priorResponse`](/core-concepts/idempotency#recovering-on-conflict) for the previous response if available.
+
+If the provider confirms it rejected the write, fix the cause and retry with the same key. If the connection times out or drops, **check with the provider before retrying**. The provider may have accepted the create before the closure threw. These adapters check keys only locally. Once the package releases the key, even a retry with the same key can create a duplicate.
+
+Use a nonempty key of up to 191 characters. By default, `integrations:prune` removes keys after 90 days. Set [`pruning.idempotency_keys_days`](/core-concepts/idempotency#pruning) to cover your longest retry window.
+
 ## Downloading files
 
 With adapters 8.0.0 or later, [GitHub asset downloads](/adapters/github#asset-downloads) and [Zendesk attachment downloads](/adapters/zendesk#attachment-downloads) use `Integrations\Adapters\Http\PublicUrlFetcher`. Downloads still run through the integration's request pipeline, outside the provider SDK.

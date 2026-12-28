@@ -35,19 +35,24 @@ final class IdempotencyKeyManager
      * callers express the at-most-once envelope in one call instead of
      * pairing reserve/release manually.
      *
+     * The key is kept if the callback of `$context` had returned before the
+     * failure.
+     *
      * @template T
      *
      * @param  Closure(): T  $work
      * @return T
      */
-    public function around(?string $key, Closure $work): mixed
+    public function around(?string $key, Closure $work, ?RequestContext $context = null): mixed
     {
         $this->reserve($key);
 
         try {
             return $work();
         } catch (Throwable $e) {
-            $this->release($key);
+            if ($context === null || ! $context->callbackReturned()) {
+                $this->release($key);
+            }
 
             throw $e;
         }

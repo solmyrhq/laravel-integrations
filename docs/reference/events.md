@@ -38,7 +38,7 @@ Dispatched when an integration is automatically disabled after too many failures
 
 ### RequestCompleted
 
-Dispatched after a successful API request.
+The package dispatches this event after it saves a successful request. If a synchronous listener throws, the row stays successful. The caller gets the exception unless a [cached response](/core-concepts/response-caching#stale-cache-fallback) is available as a fallback. The package [does not repeat the call](/core-concepts/retries#after-the-closure-returns).
 
 | Property | Type | Description |
 |----------|------|-------------|
@@ -47,7 +47,7 @@ Dispatched after a successful API request.
 
 ### RequestFailed
 
-Dispatched after a failed API request.
+The package dispatches this event after it saves a failed attempt. If the closure and a synchronous listener both throw, both errors must qualify for a retry. If the package stops and has no cached fallback, the caller gets the listener's exception. If the closure had already returned, [the package skips the retry](/core-concepts/retries#after-the-closure-returns).
 
 | Property | Type | Description |
 |----------|------|-------------|

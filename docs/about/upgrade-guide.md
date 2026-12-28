@@ -45,6 +45,24 @@ Handle `Integrations\Adapters\Http\DownloadTooLarge` when calling `PublicUrlFetc
 
 For tests using `Http::fake()` to exercise downloads, also bind a fake `Integrations\Adapters\Http\HostResolver`. HTTP fakes still work, but do not skip the earlier DNS lookup or global-address checks. Use the [test example](/testing/testing#testing-downloads), returning global addresses for every redirect host. Tests using only `IntegrationRequest::fake()` do not execute the download callback and need no resolver binding.
 
+## 6.6 to 6.7
+
+You do not need a migration. The package adds `after_response` to the existing [`error` JSON column](/reference/database-schema#integration-requests).
+
+### Pair each push with a clear
+
+Check every call to [`IntegrationContext::push()`](/core-concepts/logging#structured-laravel-log-context). Give each call its own `IntegrationContext::clear()` in a `finally` block. If you push twice and clear once, the first scope stays active.
+
+### Plan for cache misses
+
+Expect one cache miss per cacheable [URL shortcut request](/core-concepts/response-caching#how-it-works) after the upgrade. Changing `APP_KEY` has the same effect. The next call fetches a new response from the provider. Requests that use closures keep their existing entries.
+
+Check that `app.key` is set and that your URLs meet the [cache requirements](/core-concepts/response-caching#requests-that-are-never-cached). Otherwise, every call goes to the provider.
+
+### Handle a reserved key after a failure
+
+Check jobs that retry writes after an exception. If the closure returned before the failure, the package now keeps the key. Handle `IdempotencyConflict` on the next attempt or call [`getIdempotencyRecovery()`](/core-concepts/idempotency#recovering-on-conflict) to finish the local work. If you cannot recover the result, check with the provider before sending another write.
+
 ## 6.5 to 6.6
 
 This release adds two columns to the webhooks table, widens `payload` and changes how stored deliveries are rebuilt. No code change is needed in providers.

@@ -182,7 +182,7 @@ interface RedactsRequestData
 
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `sensitiveRequestFields()` | `array` | Dot-notation field paths in request data |
+| `sensitiveRequestFields()` | `array` | Dot paths for fields in request bodies and [query parameters in URLs](/features/redaction#urls-in-errors) |
 | `sensitiveResponseFields()` | `array` | Dot-notation field paths in response data |
 
 ## LimitsRequestLogging
@@ -210,9 +210,7 @@ Marker interface declaring that the upstream API natively dedupes requests by id
 interface SupportsIdempotency {}
 ```
 
-Implement on a provider when the underlying API recognises an idempotency key (Stripe's `Idempotency-Key` header, for example) and dedupes server-side. Without this marker, core logs a warning when a caller attaches a key. The key still persists to `integration_requests.idempotency_key` for searchability, but it's a no-op upstream.
-
-See [Idempotency](/core-concepts/idempotency) for how the key gets onto the wire.
+Implement this interface when the provider recognises idempotency keys. The adapter must send the key to the provider. The package logs a warning if you supply a key without this marker. The [local reservation](/core-concepts/idempotency#what-happens-when) still applies.
 
 ## CustomizesRetry
 
@@ -229,6 +227,6 @@ interface CustomizesRetry
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `isRetryable()` | `?bool` | Whether the exception is retryable, null = fall back to core |
-| `retryDelayMs()` | `?int` | Delay in milliseconds before retry, null = fall back to core |
+| `retryDelayMs()` | `?int` | Delay in milliseconds, or `null` for the default. A [reported limit](/core-concepts/rate-limiting#interaction-with-retries) can extend the wait or prevent a retry. |
 
 Both methods return `null` to fall back to the default retry logic.

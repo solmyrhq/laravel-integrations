@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Integrations;
 
 use Closure;
-use Illuminate\Http\Client\Response;
-use Illuminate\Support\Facades\Http;
 use Integrations\Concerns\HandlesPendingRequest;
 use Integrations\Models\Integration;
+use Integrations\Support\UrlRequest;
 use InvalidArgumentException;
 use Spatie\LaravelData\Data;
 
@@ -126,40 +125,11 @@ class PendingRequest
     public function execute(string $method, Closure|string $callbackOrUrl): mixed
     {
         if (is_string($callbackOrUrl)) {
-            return $this->dispatch($method, $this->buildHttpCallback($method, $callbackOrUrl), null);
+            $request = new UrlRequest($method, $callbackOrUrl, $this->requestData);
+
+            return $this->dispatch($method, $request->send(...), null);
         }
 
         return $this->dispatch($method, $callbackOrUrl, null);
-    }
-
-    /**
-     * @return Closure(): Response
-     */
-    private function buildHttpCallback(string $method, string $url): Closure
-    {
-        return function () use ($method, $url): Response {
-            $response = match (true) {
-                mb_strtoupper($method) === 'GET' => Http::get($url, $this->queryParameters()),
-                is_array($this->requestData) => Http::send($method, $url, ['json' => $this->requestData]),
-                is_string($this->requestData) => Http::send($method, $url, ['body' => $this->requestData]),
-                default => Http::send($method, $url),
-            };
-
-            $response->throw();
-
-            return $response;
-        };
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function queryParameters(): array
-    {
-        if (is_array($this->requestData)) {
-            return $this->requestData;
-        }
-
-        return [];
     }
 }

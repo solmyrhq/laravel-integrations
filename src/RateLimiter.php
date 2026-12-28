@@ -10,6 +10,7 @@ use Integrations\Enums\RateLimitWindow;
 use Integrations\Exceptions\RateLimitExceededException;
 use Integrations\Models\Integration;
 use Integrations\Support\Config;
+use Throwable;
 
 final class RateLimiter
 {
@@ -99,7 +100,7 @@ final class RateLimiter
     {
         $retryAfter = $ctx->retryAfterSeconds();
         if ($retryAfter !== null && $retryAfter > 0) {
-            $this->suppressUntil(now()->addSeconds($retryAfter));
+            $this->suppressUntil($ctx, now()->addSeconds($retryAfter));
 
             return;
         }
@@ -107,16 +108,33 @@ final class RateLimiter
         $remaining = $ctx->rateLimitRemaining();
         $resetAt = $ctx->rateLimitResetAt();
         if ($remaining !== null && $remaining <= 0 && $resetAt !== null) {
-            $this->suppressUntil($resetAt);
+            $this->suppressUntil($ctx, $resetAt);
         }
     }
 
-    private function suppressUntil(CarbonInterface $until): void
+    /**
+     * Record the rate-limit signals of a callback that threw. A failure to
+     * record them is reported, not thrown.
+     */
+    public function recordUsageOfFailedCall(RequestContext $ctx): void
+    {
+        try {
+            $this->recordUsage($ctx);
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    private function suppressUntil(RequestContext $ctx, CarbonInterface $until): void
     {
         // Storing as Unix timestamp keeps the read-side simple (and avoids
         // serializing Carbon objects across cache drivers that may not
         // round-trip them faithfully).
         $untilTs = (int) $until->timestamp;
+        $ctx->markRateLimited($this->integration->id, $untilTs);
+
+        $untilTs = max($untilTs, $this->suppressedUntil() ?? 0);
+
         $secondsFromNow = max(1, $untilTs - (int) now()->timestamp);
         Cache::put($this->suppressKey(), $untilTs, $secondsFromNow);
     }

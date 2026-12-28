@@ -9,7 +9,10 @@ use Integrations\Exceptions\SchemaDriftException;
 use Integrations\Models\Integration;
 use Integrations\Models\IntegrationRequest;
 use Integrations\Support\BinaryGuard;
+use Integrations\Support\Config;
+use Integrations\Support\Redactor;
 use JsonException;
+use SensitiveParameter;
 use Spatie\LaravelData\Data;
 use Throwable;
 
@@ -27,10 +30,11 @@ final class RequestCache
      * @template TResponse of Data
      *
      * @param  class-string<TResponse>|null  $responseClass
+     * @param  string|null  $requestHash  defaults to the hash of `$requestData`
      */
-    public function serve(string $endpoint, string $method, ?string $requestData, ?string $responseClass = null): mixed
+    public function serve(string $endpoint, string $method, ?string $requestData, ?string $responseClass = null, ?string $requestHash = null): mixed
     {
-        $cached = $this->findCached($endpoint, $method, $requestData);
+        $cached = $this->findCached($endpoint, $method, $requestHash ?? self::requestDataHash($requestData));
 
         if ($cached === null) {
             return null;
@@ -45,10 +49,11 @@ final class RequestCache
      * @template TResponse of Data
      *
      * @param  class-string<TResponse>|null  $responseClass
+     * @param  string|null  $requestHash  defaults to the hash of `$requestData`
      */
-    public function serveStale(string $endpoint, string $method, ?string $requestData, ?string $responseClass = null): mixed
+    public function serveStale(string $endpoint, string $method, ?string $requestData, ?string $responseClass = null, ?string $requestHash = null): mixed
     {
-        $stale = $this->findStale($endpoint, $method, $requestData);
+        $stale = $this->findStale($endpoint, $method, $requestHash ?? self::requestDataHash($requestData));
 
         if ($stale === null) {
             return null;
@@ -57,32 +62,28 @@ final class RequestCache
         return $this->decode($stale, 'stale_hits', $responseClass);
     }
 
-    private function findCached(string $endpoint, string $method, ?string $requestData): ?IntegrationRequest
+    private function findCached(string $endpoint, string $method, ?string $hash): ?IntegrationRequest
     {
-        $hash = self::requestDataHash($requestData);
-
         return $this->integration->requests()
             ->where('endpoint', $endpoint)
             ->where('method', $method)
             ->where('response_success', true)
             ->where('expires_at', '>', now())
             ->when($hash !== null, fn (Builder $q) => $q->where('request_data_hash', $hash))
-            ->when($hash === null, fn (Builder $q) => $q->whereNull('request_data'))
+            ->when($hash === null, fn (Builder $q) => $q->whereNull('request_data')->whereNull('request_data_hash'))
             ->latest()
             ->first();
     }
 
-    private function findStale(string $endpoint, string $method, ?string $requestData): ?IntegrationRequest
+    private function findStale(string $endpoint, string $method, ?string $hash): ?IntegrationRequest
     {
-        $hash = self::requestDataHash($requestData);
-
         return $this->integration->requests()
             ->where('endpoint', $endpoint)
             ->where('method', $method)
             ->where('response_success', true)
             ->whereNotNull('expires_at')
             ->when($hash !== null, fn (Builder $q) => $q->where('request_data_hash', $hash))
-            ->when($hash === null, fn (Builder $q) => $q->whereNull('request_data'))
+            ->when($hash === null, fn (Builder $q) => $q->whereNull('request_data')->whereNull('request_data_hash'))
             ->latest()
             ->first();
     }
@@ -114,6 +115,34 @@ final class RequestCache
         }
 
         return hash('xxh128', 'v2:'.$requestData);
+    }
+
+    /**
+     * Hash the URL and the request data of a request for the cache key. Returns
+     * null if the response must not be cached, because the URL holds a known
+     * secret or there is no application key.
+     *
+     * The hash is keyed because a URL can also hold a secret that the package
+     * can't recognise, such as a token in the path.
+     *
+     * @param  list<string>  $sensitiveFields
+     */
+    public static function urlRequestHash(#[SensitiveParameter] string $url, ?string $requestData, array $sensitiveFields): ?string
+    {
+        $key = Config::appKey();
+
+        if ($key === null || Redactor::urlHoldsSecret($url, $sensitiveFields)) {
+            return null;
+        }
+
+        $message = sprintf('integrations:url-request:%d:%s', mb_strlen($url, '8bit'), $url);
+
+        if ($requestData !== null) {
+            $message .= ':'.$requestData;
+        }
+
+        // The `request_data_hash` column holds 32 characters.
+        return mb_substr(hash_hmac('sha256', $message, $key), 0, 32);
     }
 
     /**

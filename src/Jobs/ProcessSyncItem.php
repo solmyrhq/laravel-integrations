@@ -17,6 +17,7 @@ use Integrations\Exceptions\SyncListenerMustNotBeQueuedException;
 use Integrations\Models\Integration;
 use Integrations\Models\IntegrationSyncItem;
 use Integrations\Support\Config;
+use Integrations\Support\ErrorRedactor;
 use Integrations\Sync\SyncAttemptContext;
 use Integrations\Sync\SyncItemEvent;
 use Throwable;
@@ -154,14 +155,15 @@ class ProcessSyncItem implements ShouldQueue
             return;
         }
 
+        $integration = $item->integration;
+
         $item->update([
             'status' => IntegrationSyncItem::STATUS_FAILED,
             'attempts' => $this->attempts(),
             'completed_at' => now(),
-            'error' => Str::limit($e->getMessage(), 1000),
+            'error' => Str::limit(ErrorRedactor::redact($e->getMessage(), $integration), 1000),
         ]);
 
-        $integration = $item->integration;
         if ($integration !== null) {
             SyncItemFailed::dispatch($integration, $item, $e);
         }

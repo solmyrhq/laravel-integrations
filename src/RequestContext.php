@@ -6,6 +6,7 @@ namespace Integrations;
 
 use Carbon\CarbonInterface;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * Per-request mutable context shared between core's RequestExecutor and the
@@ -55,6 +56,23 @@ final class RequestContext
     private ?CarbonInterface $rateLimitResetAt = null;
 
     private ?int $retryAfterSeconds = null;
+
+    private ?int $retryOfId = null;
+
+    private ?self $outer = null;
+
+    private ?string $requestHash = null;
+
+    private ?string $probeToken = null;
+
+    private bool $callbackReturned = false;
+
+    private ?Throwable $callbackError = null;
+
+    private ?Throwable $errorAfterResponse = null;
+
+    /** @var array<int, int> */
+    private array $rateLimitedUntil = [];
 
     public function __construct(
         public readonly ?string $idempotencyKey = null,
@@ -115,9 +133,183 @@ final class RequestContext
     }
 
     /**
-     * Reset response metadata between retry attempts within a single
-     * Integration::request() call. The idempotency key is intentionally not
-     * reset; it stays stable so the provider can dedupe the retry.
+     * The ID of the IntegrationRequest that the next saved attempt is a retry
+     * of, or null if it is not a retry.
+     *
+     * @internal Called by RequestExecutor.
+     */
+    public function retryOfId(): ?int
+    {
+        return $this->retryOfId;
+    }
+
+    /**
+     * Set the request that later attempts are retries of. Only the first ID is
+     * kept: every retry links to the original, not to the previous attempt.
+     *
+     * @internal Called by RequestExecutor.
+     */
+    public function linkRetriesTo(?int $requestId): void
+    {
+        $this->retryOfId ??= $requestId;
+    }
+
+    /**
+     * Set the context of the request whose callback makes this one.
+     *
+     * @internal Called by RequestExecutor.
+     */
+    public function nestIn(?self $outer): void
+    {
+        $this->outer = $outer;
+    }
+
+    /**
+     * The hash that identifies the request among those with the same endpoint
+     * and method. It is null for a request without data, unless it is a URL
+     * request that uses the cache.
+     *
+     * @internal Called by RequestExecutor.
+     */
+    public function requestHash(): ?string
+    {
+        return $this->requestHash;
+    }
+
+    /**
+     * @internal Called by RequestExecutor.
+     */
+    public function identifyBy(?string $requestHash): void
+    {
+        $this->requestHash = $requestHash;
+    }
+
+    /**
+     * @internal Called by CircuitBreaker when this request claims the probe slot.
+     */
+    public function holdProbe(string $token): void
+    {
+        $this->probeToken = $token;
+    }
+
+    /**
+     * Whether this request, or one whose callback it runs in, claimed the probe
+     * slot with this token.
+     *
+     * @internal Called by CircuitBreaker.
+     */
+    public function belongsToProbe(string $token): bool
+    {
+        return $this->probeToken === $token || $this->isInsideProbe($token);
+    }
+
+    /**
+     * Whether this request runs in the callback of the request that claimed the
+     * probe slot with this token.
+     *
+     * @internal Called by CircuitBreaker.
+     */
+    public function isInsideProbe(string $token): bool
+    {
+        return $this->outer?->belongsToProbe($token) ?? false;
+    }
+
+    /**
+     * @internal Called by RequestExecutor.
+     */
+    public function markCallbackReturned(): void
+    {
+        $this->callbackReturned = true;
+    }
+
+    /**
+     * Whether the callback has returned, which means that the upstream call was
+     * made and must not be repeated.
+     *
+     * @internal Called by RequestExecutor and IdempotencyKeyManager.
+     */
+    public function callbackReturned(): bool
+    {
+        return $this->callbackReturned;
+    }
+
+    /**
+     * @internal Called by RequestExecutor.
+     */
+    public function recordCallbackError(Throwable $e): void
+    {
+        $this->callbackError = $e;
+    }
+
+    /**
+     * The exception that the callback threw in the current attempt, if any.
+     *
+     * @internal Called by RequestExecutor.
+     */
+    public function callbackError(): ?Throwable
+    {
+        return $this->callbackError;
+    }
+
+    /**
+     * Record the exception that ended an attempt. If the callback had already
+     * returned, neither this request nor an outer one may be retried because of
+     * that exception.
+     *
+     * @internal Called by RequestExecutor.
+     */
+    public function recordAttemptError(Throwable $e): void
+    {
+        if ($this->callbackReturned) {
+            $this->forbidRetryAfter($e);
+        }
+    }
+
+    private function forbidRetryAfter(Throwable $e): void
+    {
+        $this->errorAfterResponse = $e;
+        $this->outer?->forbidRetryAfter($e);
+    }
+
+    /**
+     * @internal Called by RequestExecutor.
+     */
+    public function forbidsRetryAfter(Throwable $e): bool
+    {
+        for ($current = $e; $current !== null; $current = $current->getPrevious()) {
+            if ($current === $this->errorAfterResponse) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Record, on this request and its outer ones, when the limit reported for an
+     * integration ends, as a Unix timestamp.
+     *
+     * @internal Called by RateLimiter.
+     */
+    public function markRateLimited(int $integrationId, int $until): void
+    {
+        $this->rateLimitedUntil[$integrationId] = max($until, $this->rateLimitedUntil[$integrationId] ?? 0);
+        $this->outer?->markRateLimited($integrationId, $until);
+    }
+
+    /**
+     * @internal Called by RequestExecutor.
+     */
+    public function rateLimitedUntil(int $integrationId): ?int
+    {
+        return $this->rateLimitedUntil[$integrationId] ?? null;
+    }
+
+    /**
+     * Reset the response metadata and the callback error between retry attempts
+     * within a single Integration::request() call. The idempotency key is
+     * intentionally not reset; it stays stable so the provider can dedupe the
+     * retry.
      *
      * @internal Called by RequestExecutor between attempts.
      */
@@ -127,5 +319,6 @@ final class RequestContext
         $this->rateLimitRemaining = null;
         $this->rateLimitResetAt = null;
         $this->retryAfterSeconds = null;
+        $this->callbackError = null;
     }
 }

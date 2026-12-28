@@ -7,6 +7,7 @@ namespace Integrations\Models\Builders;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Integrations\Enums\FailureClass;
+use Integrations\Models\IntegrationRequest;
 
 /**
  * @template TModel of \Integrations\Models\IntegrationRequest
@@ -25,6 +26,22 @@ class IntegrationRequestBuilder extends Builder
     public function failed(): static
     {
         $this->where('response_success', false);
+
+        return $this;
+    }
+
+    /**
+     * Requests whose upstream call returned a response. They include requests
+     * that failed later, for example because the response did not fit its Data
+     * class.
+     */
+    public function withResponse(): static
+    {
+        $this->where(function (Builder $query): void {
+            $query->getQuery()
+                ->where('response_success', true)
+                ->orWhere('error->'.IntegrationRequest::ERROR_AFTER_RESPONSE, true);
+        });
 
         return $this;
     }

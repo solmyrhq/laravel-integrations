@@ -69,32 +69,32 @@ Inside a scheduled sync, hitting the rate limit is not a failure. The `ProcessSy
 
 ## Adaptive rate limits
 
-Adapters can feed the limiter signals from the upstream's response headers. When an adapter reports `Retry-After` or `X-RateLimit-Remaining: 0` (with a reset window), the limiter suppresses subsequent requests until that window clears, even if the local counter still has capacity.
+Call `$ctx->reportResponseMetadata()` inside the request closure. The limiter uses a positive `retryAfterSeconds` first. Otherwise, it uses `rateLimitResetAt` when `rateLimitRemaining` is zero or less. The package records the limit even if the closure throws, including on the last attempt.
 
-The adapter does the reporting from inside its closure:
+For example, if the provider sends `Retry-After` in seconds, report the delay before `throw()` raises an exception.
 
 ```php
-$response = $this->integration
-    ->at('payment_intents')
-    ->post(function (RequestContext $ctx) {
-        $intent = $sdk->paymentIntents->create($params);
+use Illuminate\Support\Facades\Http;
+use Integrations\RequestContext;
 
-        // Pull limit info from wherever the SDK exposes it. GitHub uses
-        // X-RateLimit-Remaining + X-RateLimit-Reset; Stripe surfaces
-        // Retry-After on 429s; others vary.
-        $ctx->reportResponseMetadata(
-            rateLimitRemaining: $headers['X-RateLimit-Remaining'] ?? null,
-            rateLimitResetAt: $resetAt,
-        );
+$tickets = $integration->at('/tickets')->get(function (RequestContext $ctx) use ($url) {
+    $response = Http::get($url);
 
-        return $intent;
-    });
+    $seconds = filter_var($response->header('Retry-After'), FILTER_VALIDATE_INT);
+    if ($seconds !== false && $seconds > 0) {
+        $ctx->reportResponseMetadata(retryAfterSeconds: $seconds);
+    }
+
+    return $response->throw();
+});
 ```
 
-When the next `enforce()` runs and the suppression window is still open, the limiter waits (or throws `RateLimitExceededException`, depending on `max_wait_seconds`) just as it does for the local counter. Once the window passes, the suppression key is dropped and traffic resumes.
+If you call `reportResponseMetadata()` several times in one attempt, the last non-null value for each field wins. When several requests report limits for the same integration, the limiter keeps the latest expiry. A shorter limit from an outer request cannot shorten a nested request's limit. Other integrations keep their own limits.
 
-If no adapter reports anything, the limiter falls back to the local counter alone.
+Before the next call, the limiter waits for the limit to expire, even if the local counter has room. If the remaining wait exceeds `rate_limiting.max_wait_seconds`, the limiter throws `RateLimitExceededException`.
 
 ## Interaction with retries
 
-Rate limiting and retries work together. Each retry attempt checks the rate limiter before executing, so a burst of retries won't exceed the provider's API limits.
+When a closure throws a retryable exception, the package compares the [retry delay](/core-concepts/retries#backoff-strategy) with the time left on the reported limit. It waits once for the longer of the two. This includes limits from nested calls to the same integration. The limiter checks capacity again before the next attempt.
+
+If the reported wait exceeds [`retry.retry_after_max_seconds`](/reference/configuration#retry), the package skips the retry. The full limit still applies to later requests.

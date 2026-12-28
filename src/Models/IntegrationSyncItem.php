@@ -62,6 +62,12 @@ class IntegrationSyncItem extends Model
     /** @var array<string> */
     protected $guarded = [];
 
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'status' => self::STATUS_PENDING,
+        'attempts' => 0,
+    ];
+
     #[\Override]
     public function getTable(): string
     {

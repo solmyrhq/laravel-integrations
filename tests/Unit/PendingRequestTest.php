@@ -126,6 +126,27 @@ class PendingRequestTest extends TestCase
         Http::assertNotSent(fn (Request $request): bool => $request->url() !== 'https://api.example.com/tickets');
     }
 
+    public function test_a_url_keeps_its_own_query_when_the_request_data_gives_no_parameters(): void
+    {
+        Http::fake(['*' => Http::response(['ok' => true])]);
+
+        $this->integration->at('/tickets')->get('https://api.example.com/tickets?page=2');
+        $this->integration->at('/tickets')->withData('raw')->get('https://api.example.com/tickets?page=2');
+        $this->integration->at('/tickets')->withData([])->get('https://api.example.com/tickets?page=2');
+
+        $this->assertSame(array_fill(0, 3, 'https://api.example.com/tickets?page=2'), $this->sentUrls());
+    }
+
+    public function test_array_request_data_replaces_the_query_of_the_url_as_in_laravels_client(): void
+    {
+        Http::fake(['*' => Http::response(['ok' => true])]);
+
+        $this->integration->at('/tickets')->withData(['q' => 'test'])->get('https://api.example.com/tickets?page=2');
+        Http::get('https://api.example.com/tickets?page=2', ['q' => 'test']);
+
+        $this->assertSame(array_fill(0, 2, 'https://api.example.com/tickets?q=test'), $this->sentUrls());
+    }
+
     public function test_a_request_records_the_model_it_relates_to(): void
     {
         $this->integration->at('/api/test')->relatedTo($this->integration)->get(fn (): array => ['ok' => true]);
@@ -146,5 +167,19 @@ class PendingRequestTest extends TestCase
         $this->assertSame($pending, $pending->withAttempts(2));
         $this->assertSame($pending, $pending->withData('data'));
         $this->assertSame($pending, $pending->withCache(60));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function sentUrls(): array
+    {
+        $urls = [];
+
+        foreach (Http::recorded() as [$request]) {
+            $urls[] = $request->url();
+        }
+
+        return $urls;
     }
 }

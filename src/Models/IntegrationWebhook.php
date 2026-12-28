@@ -55,6 +55,8 @@ class IntegrationWebhook extends Model
     protected $attributes = [
         'method' => 'POST',
         'query' => null,
+        'status' => 'pending',
+        'attempts' => 0,
     ];
 
     #[\Override]

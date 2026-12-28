@@ -45,6 +45,7 @@ use Integrations\Testing\IntegrationRequestFake;
  * @method static Builders\IntegrationRequestBuilder<static>|IntegrationRequest query()
  * @method static Builders\IntegrationRequestBuilder<static>|IntegrationRequest successful()
  * @method static Builders\IntegrationRequestBuilder<static>|IntegrationRequest failed()
+ * @method static Builders\IntegrationRequestBuilder<static>|IntegrationRequest withResponse()
  * @method static Builders\IntegrationRequestBuilder<static>|IntegrationRequest forEndpoint(string $endpoint)
  * @method static Builders\IntegrationRequestBuilder<static>|IntegrationRequest withFailureClass(FailureClass $class)
  *
@@ -61,8 +62,18 @@ use Integrations\Testing\IntegrationRequestFake;
  */
 class IntegrationRequest extends Model
 {
+    /** The key in `error` that is true if the upstream call had returned before the request failed. */
+    public const ERROR_AFTER_RESPONSE = 'after_response';
+
     /** @var array<string> */
     protected $guarded = [];
+
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'response_success' => false,
+        'cache_hits' => 0,
+        'stale_hits' => 0,
+    ];
 
     #[\Override]
     public function getTable(): string

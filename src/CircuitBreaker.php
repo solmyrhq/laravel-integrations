@@ -6,6 +6,7 @@ namespace Integrations;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Integrations\Enums\CircuitOverride;
 use Integrations\Enums\FailureClass;
 use Integrations\Events\CircuitClosed;
@@ -48,6 +49,11 @@ use Integrations\Support\Config;
  * uses a separate "probe slot" cache key claimed via Cache::add(), atomic on
  * Laravel's redis/memcached/database drivers, so only one request becomes the
  * probe even when many workers see the cooldown expire at once.
+ *
+ * The retries of the request that claimed the slot, and the requests that its
+ * callback makes, are part of the probe and are let through while the breaker is
+ * half-open. Of these, only the request that claimed the slot can close or
+ * reopen the breaker.
  */
 final class CircuitBreaker
 {
@@ -63,7 +69,10 @@ final class CircuitBreaker
         private readonly Integration $integration,
     ) {}
 
-    public function enforce(): void
+    /**
+     * @param  RequestContext|null  $context  without it, the request can't join a probe that is already running
+     */
+    public function enforce(?RequestContext $context = null): void
     {
         if ($this->overrideBypassesBreaker()) {
             return;
@@ -83,7 +92,7 @@ final class CircuitBreaker
         $openedAt = $state['opened_at'];
 
         if ($state['state'] === self::STATE_HALF_OPEN) {
-            $this->claimHalfOpenProbe($openedAt, $cooldown);
+            $this->joinOrClaimHalfOpenProbe($context, $openedAt, $cooldown);
 
             return;
         }
@@ -100,7 +109,7 @@ final class CircuitBreaker
         // Cooldown elapsed (or openedAt was lost): try to atomically claim
         // the probe slot. Only one concurrent worker wins; the rest back
         // off until the probe outcome lands.
-        if (! Cache::add($this->probeKey(), 1, $cooldown * 2)) {
+        if (! $this->claimProbeSlot($context, $cooldown)) {
             throw new CircuitOpenException(
                 $this->integration,
                 CarbonImmutable::createFromTimestamp($openedAt ?? (int) now()->timestamp),
@@ -134,12 +143,18 @@ final class CircuitBreaker
     /**
      * @throws CircuitOpenException
      */
-    private function claimHalfOpenProbe(?int $openedAt, int $cooldown): void
+    private function joinOrClaimHalfOpenProbe(?RequestContext $context, ?int $openedAt, int $cooldown): void
     {
-        // Another request is mid-probe: only the slot holder gets
-        // through. If the slot expired (probe crashed mid-flight), we
-        // can claim it as the new probe; otherwise back off.
-        if (Cache::add($this->probeKey(), 1, $cooldown * 2)) {
+        $token = $this->probeToken();
+
+        if ($token !== null && $context?->belongsToProbe($token) === true) {
+            return;
+        }
+
+        // Another request is mid-probe. If the slot expired (probe
+        // crashed mid-flight), we can claim it as the new probe;
+        // otherwise back off.
+        if ($this->claimProbeSlot($context, $cooldown)) {
             return;
         }
 
@@ -150,7 +165,41 @@ final class CircuitBreaker
         );
     }
 
-    public function recordSuccess(): void
+    private function claimProbeSlot(?RequestContext $context, int $cooldown): bool
+    {
+        $token = Str::random(32);
+
+        if (! Cache::add($this->probeKey(), $token, $cooldown * 2)) {
+            return false;
+        }
+
+        $context?->holdProbe($token);
+
+        return true;
+    }
+
+    private function probeToken(): ?string
+    {
+        $token = Cache::get($this->probeKey());
+
+        if (! is_string($token)) {
+            return null;
+        }
+
+        return $token;
+    }
+
+    /**
+     * Whether the request runs in the callback of the probe that is in progress.
+     */
+    private function isInsideProbe(?RequestContext $context): bool
+    {
+        $token = $this->probeToken();
+
+        return $token !== null && $context?->isInsideProbe($token) === true;
+    }
+
+    public function recordSuccess(?RequestContext $context = null): void
     {
         $override = $this->override();
         if ($override === CircuitOverride::Disabled || $override === CircuitOverride::ForcedOpen) {
@@ -166,6 +215,12 @@ final class CircuitBreaker
 
         if ($state['state'] === self::STATE_CLOSED && $state['failures'] === 0) {
             // Hot path: still closed and clean. Only the rate denominator moves.
+            $this->recordOutcome(false);
+
+            return;
+        }
+
+        if ($state['state'] === self::STATE_HALF_OPEN && $this->isInsideProbe($context)) {
             $this->recordOutcome(false);
 
             return;
@@ -190,7 +245,7 @@ final class CircuitBreaker
         }
     }
 
-    public function recordFailure(FailureClass $class): void
+    public function recordFailure(FailureClass $class, ?RequestContext $context = null): void
     {
         if ($this->override() !== null) {
             // Forced/disabled: never accumulate, nothing to mutate.
@@ -211,7 +266,7 @@ final class CircuitBreaker
         }
 
         $this->recordOutcome(true);
-        $this->applyFailureToState();
+        $this->applyFailureToState($context);
     }
 
     /**
@@ -249,11 +304,15 @@ final class CircuitBreaker
      * Advance the cache state machine after a counted (upstream) failure that
      * the override/enabled/classification gates have already cleared.
      */
-    private function applyFailureToState(): void
+    private function applyFailureToState(?RequestContext $context): void
     {
         $state = $this->loadState();
 
         if ($state['state'] === self::STATE_HALF_OPEN) {
+            if ($this->isInsideProbe($context)) {
+                return;
+            }
+
             // Probe failed with real upstream evidence: reopen with a fresh
             // cooldown and release the probe slot.
             $this->writeState(self::STATE_OPEN, $state['failures'], (int) now()->timestamp);
