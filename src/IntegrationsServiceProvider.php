@@ -27,6 +27,7 @@ use Integrations\Console\TestCommand;
 use Integrations\Contracts\IntegrationProvider;
 use Integrations\Http\OAuthController;
 use Integrations\Http\WebhookController;
+use Integrations\Inbound\InboundAuthentication;
 use Integrations\Listeners\RecordIntegrationIncidents;
 use Integrations\Support\Config;
 use InvalidArgumentException;
@@ -59,6 +60,10 @@ class IntegrationsServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        if (config('integrations.inbound.model') !== null) {
+            InboundAuthentication::register();
+        }
+
         if ($this->app->runningInConsole()) {
             $this->publishes([
                 __DIR__.'/../config/integrations.php' => config_path('integrations.php'),
@@ -100,10 +105,19 @@ class IntegrationsServiceProvider extends ServiceProvider
         // and queue workers too. Runs synchronously (see the listener).
         Event::subscribe(RecordIntegrationIncidents::class);
 
-        $this->registerRoutes();
+        if ($this->app->routesAreCached()) {
+            return;
+        }
+
+        if (Config::webhookRoutes()) {
+            $this->registerWebhookRoutes();
+        }
+        if (Config::oauthRoutes()) {
+            $this->registerOAuthRoutes();
+        }
     }
 
-    private function registerRoutes(): void
+    private function registerWebhookRoutes(): void
     {
         Route::middleware(Config::webhookMiddleware())
             ->prefix(Config::webhookPrefix())
@@ -114,7 +128,10 @@ class IntegrationsServiceProvider extends ServiceProvider
                     ->where('id', '[0-9]+')
                     ->name('integrations.webhook.specific');
             });
+    }
 
+    private function registerOAuthRoutes(): void
+    {
         Route::middleware(Config::oauthMiddleware())
             ->prefix(Config::oauthRoutePrefix())
             ->group(function (): void {

@@ -4,7 +4,7 @@ description: "Look up the type and default of every key in config/integrations.p
 
 # Configuration reference
 
-Full reference for `config/integrations.php`. Publish with:
+Publish `config/integrations.php` with the following command.
 
 ```bash
 php artisan vendor:publish --tag=integrations-config
@@ -16,6 +16,18 @@ php artisan vendor:publish --tag=integrations-config
 |-----|------|---------|-------------|
 | `table_prefix` | `string` | `'integration'` | Prefix for all database tables |
 | `cache_prefix` | `string` | `'integrations'` | Prefix for all cache keys |
+
+## Service accounts
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `inbound.model` | `?class-string` | `null` | Eloquent model for [service accounts](/features/service-accounts). With `null`, the package skips guard and provider registration. |
+
+The model must implement `Integrations\Contracts\ServiceAccount` and use `Laravel\Sanctum\HasApiTokens`. When enabled, the package reserves `integrations` as both the guard name and the Eloquent provider name. The default guard stays unchanged. Each guard with the `sanctum` driver must have a provider whose model excludes service accounts.
+
+The guard adds no routes. The [webhook](#webhook) and [OAuth](#oauth) routes have independent switches, both enabled by default.
+
+The guard and credential manager read `sanctum.expiration` from Sanctum's configuration. A positive value limits token age in minutes from creation. A token's own `expires_at` can shorten that lifetime. With `null` or `0`, only the individual expiry applies.
 
 ## Adapters
 
@@ -41,7 +53,8 @@ See [download limits and failures](/adapters/overview#size-limit-and-failures) f
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `webhook.prefix` | `string` | `'integrations'` | URL prefix: `POST /{prefix}/{provider}/webhook` |
+| `webhook.routes` | `bool` | `true` | Register both [webhook routes](/features/webhooks#routes) |
+| `webhook.prefix` | `string` | `'integrations'` | URL prefix for webhook routes |
 | `webhook.queue` | `string` | `'default'` | Queue for `ProcessWebhook` jobs |
 | `webhook.max_payload_bytes` | `int` | `1048576` | Maximum combined byte length of the raw body and raw query string, including GET deliveries. After signature verification, totals above this limit return `413` with `{"error": "Payload too large."}` and are not stored |
 | `webhook.processing_timeout` | `int` | `1800` | Seconds before a processing webhook is stale (30 min) |
@@ -54,6 +67,7 @@ See [download limits and failures](/adapters/overview#size-limit-and-failures) f
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| `oauth.routes` | `bool` | `true` | Register the [OAuth authorize, callback and revoke routes](/features/oauth2#routes) |
 | `oauth.route_prefix` | `string` | `'integrations'` | URL prefix for OAuth routes |
 | `oauth.middleware` | `array` | `['web']` | Middleware for authorize + revoke routes |
 | `oauth.callback_middleware` | `array` | `['web']` | Middleware for callback route |
@@ -61,6 +75,8 @@ See [download limits and failures](/adapters/overview#size-limit-and-failures) f
 | `oauth.state_ttl` | `int` | `600` | State token validity in seconds (10 min) |
 | `oauth.refresh_lock_ttl` | `int` | `30` | Cache lock TTL for token refresh |
 | `oauth.refresh_lock_wait` | `int` | `15` | Max wait for refresh lock in seconds |
+
+`webhook.routes` and `oauth.routes` work independently. Set either or both to `false` to skip registration. Missing keys and non-boolean values such as `'false'` use the default of `true`. If your app caches routes, rebuild the route cache after changing either setting.
 
 ## Mappings
 

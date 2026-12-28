@@ -27,6 +27,11 @@ final class Config
         return self::nonEmptyString(config('integrations.cache_prefix', 'integrations'), 'integrations');
     }
 
+    public static function webhookRoutes(): bool
+    {
+        return self::boolean(config('integrations.webhook.routes', true), true);
+    }
+
     public static function webhookPrefix(): string
     {
         return self::nonEmptyString(config('integrations.webhook.prefix', 'integrations'), 'integrations');
@@ -43,6 +48,11 @@ final class Config
     public static function webhookQueue(): string
     {
         return self::nonEmptyString(config('integrations.webhook.queue', 'default'), 'default');
+    }
+
+    public static function oauthRoutes(): bool
+    {
+        return self::boolean(config('integrations.oauth.routes', true), true);
     }
 
     public static function oauthRoutePrefix(): string

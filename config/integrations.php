@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    'inbound' => [
+        'model' => null,
+    ],
+
     // Prefix for all database tables: {prefix}s, {prefix}_requests, {prefix}_logs, {prefix}_mappings.
     'table_prefix' => 'integration',
 
@@ -10,6 +14,8 @@ return [
     'cache_prefix' => 'integrations',
 
     'webhook' => [
+        'routes' => true,
+
         // URL prefix for webhook routes: POST /{prefix}/{provider}/webhook
         'prefix' => 'integrations',
 
@@ -50,6 +56,8 @@ return [
     ],
 
     'oauth' => [
+        'routes' => true,
+
         // URL prefix for OAuth routes: GET /{prefix}/{id}/oauth/authorize, GET /{prefix}/oauth/callback
         'route_prefix' => 'integrations',
 

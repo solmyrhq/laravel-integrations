@@ -139,6 +139,7 @@ export default defineConfig({
         text: "Features",
         items: [
           { text: "OAuth2", link: "/features/oauth2" },
+          { text: "Service accounts", link: "/features/service-accounts" },
           { text: "Webhooks", link: "/features/webhooks" },
           { text: "Scheduled syncs", link: "/features/scheduled-syncs" },
           { text: "Authenticated identity", link: "/features/authenticated-identity" },
