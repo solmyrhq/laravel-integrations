@@ -1,5 +1,5 @@
 ---
-description: "Implement HasOAuth2 to get authorize, callback and revoke routes. getAccessToken() refreshes an expiring token under a cache lock."
+description: "Implement HasOAuth2 to use the authorize, callback and revoke routes. getAccessToken() refreshes an expiring token under a cache lock."
 ---
 
 # OAuth2
@@ -33,13 +33,13 @@ The `exchangeCode()` and `refreshToken()` methods return arrays that get merged 
 
 ## Routes
 
-The package registers these routes automatically:
+The package registers all three OAuth routes by default. Set `oauth.routes` to `false` in `config/integrations.php` to disable them without changing your webhook routes.
 
-| Route                                    | Name                           | Purpose                  |
-|------------------------------------------|--------------------------------|--------------------------|
-| `GET /integrations/{id}/oauth/authorize` | `integrations.oauth.authorize` | Start the OAuth flow     |
-| `GET /integrations/oauth/callback`       | `integrations.oauth.callback`  | Handle provider callback |
-| `POST /integrations/{id}/oauth/revoke`   | `integrations.oauth.revoke`    | Revoke authorization     |
+| Route                                             | Name                           | Purpose                  |
+|---------------------------------------------------|--------------------------------|--------------------------|
+| `GET /integrations/{integration}/oauth/authorize` | `integrations.oauth.authorize` | Start the OAuth flow     |
+| `GET /integrations/oauth/callback`                | `integrations.oauth.callback`  | Handle provider callback |
+| `POST /integrations/{integration}/oauth/revoke`   | `integrations.oauth.revoke`    | Revoke authorization     |
 
 ## Starting the flow
 
@@ -84,6 +84,7 @@ Token refresh uses a cache lock to prevent multiple queue workers from refreshin
 ```php
 // config/integrations.php
 'oauth' => [
+    'routes' => true,
     'route_prefix' => 'integrations',
     'middleware' => ['web'],              // authorize + revoke routes
     'callback_middleware' => ['web'],     // callback route

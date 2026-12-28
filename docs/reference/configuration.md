@@ -41,7 +41,8 @@ See [download limits and failures](/adapters/overview#size-limit-and-failures) f
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `webhook.prefix` | `string` | `'integrations'` | URL prefix: `POST /{prefix}/{provider}/webhook` |
+| `webhook.routes` | `bool` | `true` | Register both [webhook routes](/features/webhooks#routes) |
+| `webhook.prefix` | `string` | `'integrations'` | URL prefix for webhook routes |
 | `webhook.queue` | `string` | `'default'` | Queue for `ProcessWebhook` jobs |
 | `webhook.max_payload_bytes` | `int` | `1048576` | Maximum combined byte length of the raw body and raw query string, including GET deliveries. After signature verification, totals above this limit return `413` with `{"error": "Payload too large."}` and are not stored |
 | `webhook.processing_timeout` | `int` | `1800` | Seconds before a processing webhook is stale (30 min) |
@@ -54,6 +55,7 @@ See [download limits and failures](/adapters/overview#size-limit-and-failures) f
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| `oauth.routes` | `bool` | `true` | Register the [OAuth authorize, callback and revoke routes](/features/oauth2#routes) |
 | `oauth.route_prefix` | `string` | `'integrations'` | URL prefix for OAuth routes |
 | `oauth.middleware` | `array` | `['web']` | Middleware for authorize + revoke routes |
 | `oauth.callback_middleware` | `array` | `['web']` | Middleware for callback route |
@@ -61,6 +63,8 @@ See [download limits and failures](/adapters/overview#size-limit-and-failures) f
 | `oauth.state_ttl` | `int` | `600` | State token validity in seconds (10 min) |
 | `oauth.refresh_lock_ttl` | `int` | `30` | Cache lock TTL for token refresh |
 | `oauth.refresh_lock_wait` | `int` | `15` | Max wait for refresh lock in seconds |
+
+`webhook.routes` and `oauth.routes` work independently. Set either or both to `false` to skip registration. Missing keys and non-boolean values such as `'false'` use the default of `true`. If your app caches routes, rebuild the route cache after changing either setting.
 
 ## Mappings
 

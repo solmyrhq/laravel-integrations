@@ -100,10 +100,19 @@ class IntegrationsServiceProvider extends ServiceProvider
         // and queue workers too. Runs synchronously (see the listener).
         Event::subscribe(RecordIntegrationIncidents::class);
 
-        $this->registerRoutes();
+        if ($this->app->routesAreCached()) {
+            return;
+        }
+
+        if (Config::webhookRoutes()) {
+            $this->registerWebhookRoutes();
+        }
+        if (Config::oauthRoutes()) {
+            $this->registerOAuthRoutes();
+        }
     }
 
-    private function registerRoutes(): void
+    private function registerWebhookRoutes(): void
     {
         Route::middleware(Config::webhookMiddleware())
             ->prefix(Config::webhookPrefix())
@@ -114,7 +123,10 @@ class IntegrationsServiceProvider extends ServiceProvider
                     ->where('id', '[0-9]+')
                     ->name('integrations.webhook.specific');
             });
+    }
 
+    private function registerOAuthRoutes(): void
+    {
         Route::middleware(Config::oauthMiddleware())
             ->prefix(Config::oauthRoutePrefix())
             ->group(function (): void {

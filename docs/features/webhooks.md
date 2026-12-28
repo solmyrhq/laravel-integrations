@@ -23,7 +23,7 @@ interface HandlesWebhooks
 
 ## Routes
 
-Webhook routes are registered automatically:
+The package registers both webhook routes by default. Set `webhook.routes` to `false` in `config/integrations.php` to disable them without changing your OAuth routes.
 
 | Route                                             | Name                            | Purpose                      |
 |---------------------------------------------------|---------------------------------|------------------------------|
@@ -191,6 +191,7 @@ Schedule::command('integrations:recover-webhooks')->everyFiveMinutes();
 ```php
 // config/integrations.php
 'webhook' => [
+    'routes' => true,
     'prefix' => 'integrations',
     'queue' => 'default',
     'max_payload_bytes' => 1_048_576,  // 1 MB for body + raw query string
