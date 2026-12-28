@@ -27,6 +27,7 @@ use Integrations\Console\TestCommand;
 use Integrations\Contracts\IntegrationProvider;
 use Integrations\Http\OAuthController;
 use Integrations\Http\WebhookController;
+use Integrations\Inbound\InboundAuthentication;
 use Integrations\Listeners\RecordIntegrationIncidents;
 use Integrations\Support\Config;
 use InvalidArgumentException;
@@ -59,6 +60,10 @@ class IntegrationsServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        if (config('integrations.inbound.model') !== null) {
+            InboundAuthentication::register();
+        }
+
         if ($this->app->runningInConsole()) {
             $this->publishes([
                 __DIR__.'/../config/integrations.php' => config_path('integrations.php'),

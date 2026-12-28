@@ -7,6 +7,7 @@ namespace Integrations\Casts;
 use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Contracts\Database\Eloquent\ComparesCastableAttributes;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\Crypt;
@@ -119,20 +120,23 @@ class IntegrationCredentialCast implements CastsAttributes, ComparesCastableAttr
         }
 
         try {
-            return JsonEquivalence::areEquivalent($this->decryptWithCurrentKeyOnly($firstValue), Crypt::decryptString($secondValue));
+            $encrypter = app(StringEncrypter::class);
+
+            return JsonEquivalence::areEquivalent(
+                $this->currentKeyOnly($encrypter)->decryptString($firstValue),
+                $encrypter->decryptString($secondValue),
+            );
         } catch (DecryptException) {
             return false;
         }
     }
 
-    private function decryptWithCurrentKeyOnly(string $payload): string
+    private function currentKeyOnly(StringEncrypter $encrypter): StringEncrypter
     {
-        $encrypter = app('encrypter');
-
         if ($encrypter instanceof Encrypter && $encrypter->getPreviousKeys() !== []) {
-            return (clone $encrypter)->previousKeys([])->decryptString($payload);
+            return (clone $encrypter)->previousKeys([]);
         }
 
-        return Crypt::decryptString($payload);
+        return $encrypter;
     }
 }

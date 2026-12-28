@@ -4,7 +4,7 @@ description: "Look up the type and default of every key in config/integrations.p
 
 # Configuration reference
 
-Full reference for `config/integrations.php`. Publish with:
+Publish `config/integrations.php` with the following command.
 
 ```bash
 php artisan vendor:publish --tag=integrations-config
@@ -16,6 +16,18 @@ php artisan vendor:publish --tag=integrations-config
 |-----|------|---------|-------------|
 | `table_prefix` | `string` | `'integration'` | Prefix for all database tables |
 | `cache_prefix` | `string` | `'integrations'` | Prefix for all cache keys |
+
+## Service accounts
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `inbound.model` | `?class-string` | `null` | Eloquent model for [service accounts](/features/service-accounts). With `null`, the package skips guard and provider registration. |
+
+The model must implement `Integrations\Contracts\ServiceAccount` and use `Laravel\Sanctum\HasApiTokens`. When enabled, the package reserves `integrations` as both the guard name and the Eloquent provider name. The default guard stays unchanged. Each guard with the `sanctum` driver must have a provider whose model excludes service accounts.
+
+The guard adds no routes. The [webhook](#webhook) and [OAuth](#oauth) routes have independent switches, both enabled by default.
+
+The guard and credential manager read `sanctum.expiration` from Sanctum's configuration. A positive value limits token age in minutes from creation. A token's own `expires_at` can shorten that lifetime. With `null` or `0`, only the individual expiry applies.
 
 ## Adapters
 

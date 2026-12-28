@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    'inbound' => [
+        'model' => null,
+    ],
+
     // Prefix for all database tables: {prefix}s, {prefix}_requests, {prefix}_logs, {prefix}_mappings.
     'table_prefix' => 'integration',
 
