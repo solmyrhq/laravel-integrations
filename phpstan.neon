@@ -137,10 +137,3 @@ parameters:
             identifier: shipmonk.checkedExceptionInCallable
             count: 7
             path: src/IntegrationsServiceProvider.php
-
-        # HTTP callback closure is immediately invoked; RequestException propagates correctly.
-        -
-            rawMessage: Throwing checked exception Illuminate\Http\Client\RequestException in closure!
-            identifier: shipmonk.checkedExceptionInCallable
-            count: 1
-            path: src/PendingRequest.php

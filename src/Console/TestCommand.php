@@ -9,6 +9,7 @@ use Integrations\Contracts\HasHealthCheck;
 use Integrations\Enums\FailureClass;
 use Integrations\IntegrationManager;
 use Integrations\Models\Integration;
+use Integrations\Support\ErrorRedactor;
 
 class TestCommand extends Command
 {
@@ -80,7 +81,8 @@ class TestCommand extends Command
 
             return false;
         } catch (\Throwable $e) {
-            $this->error("  [FAIL] {$integration->name} ({$integration->provider}): {$e->getMessage()}");
+            $message = ErrorRedactor::redact($e->getMessage(), $integration);
+            $this->error("  [FAIL] {$integration->name} ({$integration->provider}): {$message}");
             $integration->recordFailure(FailureClass::Upstream);
 
             return false;

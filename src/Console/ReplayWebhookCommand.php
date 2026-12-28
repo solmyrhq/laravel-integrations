@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use Integrations\Contracts\HandlesWebhooks;
 use Integrations\Http\WebhookController;
 use Integrations\Models\IntegrationWebhook;
+use Integrations\Support\ErrorRedactor;
 
 class ReplayWebhookCommand extends Command
 {
@@ -67,15 +68,17 @@ class ReplayWebhookCommand extends Command
 
             return self::SUCCESS;
         } catch (\Throwable $e) {
+            $message = ErrorRedactor::redact($e->getMessage(), $integration);
+
             $integration->logOperation(
                 operation: 'webhook_replay',
                 direction: 'inbound',
                 status: 'failed',
                 summary: "Failed to replay IntegrationWebhook #{$webhookId}",
-                error: $e->getMessage(),
+                error: $message,
             );
 
-            $this->error("Replay failed: {$e->getMessage()}");
+            $this->error("Replay failed: {$message}");
 
             return self::FAILURE;
         }

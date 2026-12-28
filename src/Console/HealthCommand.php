@@ -9,6 +9,7 @@ use Integrations\CircuitBreaker;
 use Integrations\Enums\HealthStatus;
 use Integrations\Models\Integration;
 use Integrations\Reporting\FailureSummary;
+use Integrations\Support\ErrorRedactor;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
 class HealthCommand extends Command
@@ -142,7 +143,7 @@ class HealthCommand extends Command
 
             $this->line("  Authenticated as: {$identity}");
         } catch (\Throwable $e) {
-            $reason = OutputFormatter::escape(mb_substr($e->getMessage(), 0, 80));
+            $reason = OutputFormatter::escape(mb_substr(ErrorRedactor::redact($e->getMessage(), $integration), 0, 80));
             $this->line("  Authenticated as: <fg=yellow>unknown</> ({$reason})");
         }
     }

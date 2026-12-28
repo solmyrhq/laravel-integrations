@@ -20,20 +20,19 @@ use Integrations\Exceptions\IdempotencyConflict;
 enum IdempotencyPriorState: string
 {
     /**
-     * No `integration_requests` row exists for the conflicting key. The
-     * idempotency-key row was inserted by something that never completed
-     * a request — a test fixture, an operator pre-seed, or a race where
-     * the original caller crashed between `reserve()` and the API call.
+     * No `integration_requests` row records a call that returned a response for
+     * the conflicting key. The upstream call may still have been made: the first
+     * request can be running, can have crashed, or can have failed to save its
+     * row. The key row can also come from a test fixture or an operator.
      * Recovery is impossible; the key row may need manual removal.
      */
     case NoRow = 'no_row';
 
     /**
-     * A successful `integration_requests` row exists but its `response_data`
-     * is null or the empty string. Typical sources: a 204 No Content reply,
-     * or a closure that returned `null` and was normalised that way. Nothing
-     * to hydrate; the call's effect happened upstream but produced no
-     * recoverable body.
+     * The call was made, but the `response_data` of its `integration_requests`
+     * row is null or the empty string, so there is nothing to hydrate. Typical
+     * sources: a 204 No Content reply, a closure that returned `null`, or a
+     * response that could not be read.
      */
     case EmptyBody = 'empty_body';
 

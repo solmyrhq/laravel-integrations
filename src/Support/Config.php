@@ -6,6 +6,17 @@ namespace Integrations\Support;
 
 final class Config
 {
+    public static function appKey(): ?string
+    {
+        $value = config('app.key');
+
+        if (is_string($value) && $value !== '') {
+            return $value;
+        }
+
+        return null;
+    }
+
     public static function tablePrefix(): string
     {
         return self::nonEmptyString(config('integrations.table_prefix', 'integration'), 'integration');

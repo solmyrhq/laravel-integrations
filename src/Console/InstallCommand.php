@@ -11,6 +11,7 @@ use Integrations\Contracts\HasHealthCheck;
 use Integrations\Contracts\IntegrationProvider;
 use Integrations\IntegrationManager;
 use Integrations\Models\Integration;
+use Integrations\Support\ErrorRedactor;
 use Spatie\LaravelData\Data;
 
 use function Safe\preg_match;
@@ -415,7 +416,8 @@ class InstallCommand extends Command
         try {
             $healthy = $provider->healthCheck($integration);
         } catch (\Throwable $e) {
-            $this->warn("Health check threw an exception: {$e->getMessage()}");
+            $message = ErrorRedactor::redact($e->getMessage(), $integration);
+            $this->warn("Health check threw an exception: {$message}");
             $healthy = false;
         }
 

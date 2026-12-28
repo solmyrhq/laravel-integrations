@@ -18,6 +18,7 @@ use Integrations\Models\Integration;
 use Integrations\Models\IntegrationLog;
 use Integrations\Models\IntegrationSyncItem;
 use Integrations\Support\Config;
+use Integrations\Support\ErrorRedactor;
 use Integrations\Support\IntegrationContext;
 use Integrations\Sync\StaleItemReclaimer;
 use Integrations\Sync\SyncResult;
@@ -107,7 +108,9 @@ class SyncIntegration implements ShouldQueue
         } catch (Throwable $e) {
             $integration->clearSyncContext();
 
-            Log::error("Integration sync failed for '{$integration->name}': {$e->getMessage()}", [
+            $message = ErrorRedactor::redact($e->getMessage(), $integration);
+
+            Log::error("Integration sync failed for '{$integration->name}': {$message}", [
                 'integration_id' => $integration->id,
                 'provider' => $integration->provider,
             ]);

@@ -26,6 +26,7 @@ use Integrations\Support\JsonBody;
 use Integrations\Support\ModelKey;
 use Integrations\Support\Redactor;
 use Integrations\Support\ResponseHelper;
+use Integrations\Support\UrlRequest;
 use RuntimeException;
 use Spatie\LaravelData\Data;
 use Throwable;
@@ -86,9 +87,22 @@ final readonly class RequestExecutor
         }
 
         $encodedRequestData = $redactedRequestData;
+        $requestHash = RequestCache::requestDataHash($encodedRequestData);
+        $url = UrlRequest::urlOf($callback);
+
+        if ($url !== null && ($cacheFor !== null || $serveStale)) {
+            $urlHash = RequestCache::urlRequestHash($url, $encodedRequestData, $this->sensitiveRequestFields());
+
+            if ($urlHash === null) {
+                $cacheFor = null;
+                $serveStale = false;
+            }
+
+            $requestHash = $urlHash ?? $requestHash;
+        }
 
         if ($cacheFor !== null) {
-            $cached = $this->cache->serve($endpoint, $method, $encodedRequestData, $responseClass);
+            $cached = $this->cache->serve($endpoint, $method, $encodedRequestData, $responseClass, $requestHash);
             if ($cached !== null) {
                 return $cached;
             }
@@ -96,6 +110,8 @@ final readonly class RequestExecutor
 
         $context = new RequestContext($idempotencyKey);
         $context->linkRetriesTo($retryOfId);
+        $context->identifyBy($requestHash);
+        $context->nestIn(Integration::currentContext());
 
         return $this->idempotencyKeys->around(
             $idempotencyKey,
@@ -103,6 +119,7 @@ final readonly class RequestExecutor
                 $context, $endpoint, $method, $responseClass, $callback, $relatedTo,
                 $encodedRequestData, $cacheFor, $serveStale, $maxAttempts,
             ),
+            $context,
         );
     }
 
@@ -134,7 +151,7 @@ final readonly class RequestExecutor
                 // Re-enforce both gates on every attempt so the breaker
                 // tripping or the rate limit exhausting mid-loop short-circuits
                 // the next retry instead of slipping through.
-                $this->circuitBreaker->enforce();
+                $this->circuitBreaker->enforce($context);
                 $this->rateLimiter->enforce();
 
                 return $this->executeRequest(
@@ -142,15 +159,13 @@ final readonly class RequestExecutor
                     $relatedTo, $encodedRequestData, $cacheFor, $allowStale,
                 );
             } catch (Throwable $e) {
-                $shouldRetry = $this->shouldRetry($e, $attempt, $maxAttempts);
+                $context->recordAttemptError($e);
 
-                if (! $shouldRetry) {
-                    return $this->serveStaleOrRethrow($e, $serveStale && ! $allowStale, $endpoint, $method, $encodedRequestData, $responseClass);
+                if (! $this->shouldRepeatCall($context, $e, $attempt, $maxAttempts)) {
+                    return $this->serveStaleOrRethrow($context, $e, $serveStale && ! $allowStale, $endpoint, $method, $encodedRequestData, $responseClass);
                 }
 
-                $delayMs = $this->resolveRetryDelay($e, $attempt);
-
-                usleep($delayMs * 1000);
+                usleep($this->delayBeforeRepeatMs($context, $e, $attempt) * 1000);
                 $context->resetResponseMetadata();
             }
         }
@@ -184,14 +199,18 @@ final readonly class RequestExecutor
 
         try {
             $raw = $this->invokeCallback($context, $callback, $callbackAcceptsContext);
-            $this->rateLimiter->recordUsage($context);
 
-            [$responseCode, $responseData, $parsed] = ResponseHelper::normalize($raw);
+            try {
+                [$responseCode, $responseData, $parsed] = ResponseHelper::normalize($raw);
+            } finally {
+                $this->rateLimiter->recordUsage($context);
+            }
+
             $result = $this->convertResponse($parsed, $responseClass, $endpoint, $cacheFor);
             $responseSuccess = true;
         } catch (Throwable $e) {
             $failureClass = FailureClassifier::classify($e, $this->integration->provider());
-            $this->circuitBreaker->recordFailure($failureClass);
+            $this->circuitBreaker->recordFailure($failureClass, $context);
 
             [$responseCode, $error, $result] = $this->handleRequestError(
                 $context, $e, $failureClass, $startTime, $endpoint, $method, $responseClass, $encodedRequestData,
@@ -208,7 +227,7 @@ final readonly class RequestExecutor
         );
 
         if ($responseSuccess) {
-            $this->circuitBreaker->recordSuccess();
+            $this->circuitBreaker->recordSuccess($context);
             RequestCompleted::dispatch($this->integration, $request);
             $this->integration->recordSuccess();
         } else {
@@ -248,10 +267,19 @@ final readonly class RequestExecutor
         Integration::setCurrentContext($context);
 
         try {
-            return $callback(...$arguments);
+            $response = $callback(...$arguments);
+        } catch (Throwable $e) {
+            $context->recordCallbackError($e);
+            $this->rateLimiter->recordUsageOfFailedCall($context);
+
+            throw $e;
         } finally {
             Integration::setCurrentContext($previousContext);
         }
+
+        $context->markCallbackReturned();
+
+        return $response;
     }
 
     /**
@@ -288,11 +316,14 @@ final readonly class RequestExecutor
         ?CarbonInterface $cacheFor,
         bool $serveStale,
     ): array {
+        $sensitiveFields = $this->sensitiveRequestFields();
+
         $error = [
             'class' => $e::class,
-            'message' => $e->getMessage(),
+            'message' => Redactor::redactUrls($e->getMessage(), $sensitiveFields),
             'code' => $e->getCode(),
-            'trace' => mb_strcut($e->getTraceAsString(), 0, 2000),
+            'trace' => mb_strcut(Redactor::redactUrls($e->getTraceAsString(), $sensitiveFields), 0, 2000),
+            IntegrationRequest::ERROR_AFTER_RESPONSE => $context->callbackReturned(),
         ];
 
         $responseCode = ResponseHelper::extractStatusCode($e);
@@ -300,7 +331,7 @@ final readonly class RequestExecutor
         $result = null;
 
         if ($serveStale) {
-            $result = $this->cache->serveStale($endpoint, $method, $encodedRequestData, $responseClass);
+            $result = $this->cache->serveStale($endpoint, $method, $encodedRequestData, $responseClass, $context->requestHash());
         }
 
         if ($result === null) {
@@ -374,7 +405,7 @@ final readonly class RequestExecutor
             'endpoint' => $endpoint,
             'method' => $method,
             'request_data' => RequestCache::storedRequestData($requestData),
-            'request_data_hash' => RequestCache::requestDataHash($requestData),
+            'request_data_hash' => $context->requestHash(),
             'idempotency_key' => $context->idempotencyKey,
             'provider_request_id' => $context->providerRequestId(),
             'retry_of' => $context->retryOfId(),
@@ -452,6 +483,7 @@ final readonly class RequestExecutor
      * @throws Throwable
      */
     private function serveStaleOrRethrow(
+        RequestContext $context,
         Throwable $e,
         bool $tryStale,
         string $endpoint,
@@ -462,7 +494,7 @@ final readonly class RequestExecutor
         $stale = null;
 
         if ($tryStale) {
-            $stale = $this->cache->serveStale($endpoint, $method, $encodedRequestData, $responseClass);
+            $stale = $this->cache->serveStale($endpoint, $method, $encodedRequestData, $responseClass, $context->requestHash());
         }
 
         if ($stale !== null) {
@@ -504,12 +536,20 @@ final readonly class RequestExecutor
             return null;
         }
 
+        return Redactor::redact($requestData, $this->sensitiveRequestFields());
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function sensitiveRequestFields(): array
+    {
         $provider = $this->integration->provider();
 
         if ($provider instanceof RedactsRequestData) {
-            return Redactor::redact($requestData, $provider->sensitiveRequestFields());
+            return $provider->sensitiveRequestFields();
         }
 
-        return $requestData;
+        return [];
     }
 }
