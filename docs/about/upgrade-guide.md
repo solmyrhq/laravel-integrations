@@ -26,19 +26,54 @@ Update your code, validation rules, casts and database columns to accept `null` 
 | `ZendeskCommentData` | `author_id` | |
 | `ZendeskPhotoData` and `ZendeskThumbnailData` | `width`, `height` | |
 
-Replace `$comment->author_id === 0` with `$comment->author_id === null` wherever you check for an unknown author. Include [fallback comments](/adapters/zendesk#idempotency) from `add()` and `addInternalNote()`.
+Starting with 8.0.1, adapters 8 used `0` for unknown authors in [fallback comments](/adapters/zendesk#idempotency) from `add()` and `addInternalNote()`. If you stored or queued these comments, change any `author_id` of `0` to `null` first.
+
+Then replace `$comment->author_id === 0` with `$comment->author_id === null` wherever you check for an unknown author.
 
 Allow empty strings in ticket descriptions and in the `body`, `html_body` and `plain_body` fields of comments.
 
 ### 3. Replace the old search response class
 
-If you use `ZendeskSearchResponse` for full tickets, switch to `ZendeskTicketListResponse`. Read the tickets from `$response->tickets` instead of `$response->results`. For ticket IDs, choose the [response class for your endpoint](/adapters/zendesk#data-classes).
+If you used `ZendeskSearchResponse` to read full tickets from `search.json`, keep your request and define this class in `app/Data/ZendeskSearchResponse.php`.
+
+```php
+<?php
+
+namespace App\Data;
+
+use Illuminate\Support\Collection;
+use Integrations\Adapters\Zendesk\Data\ZendeskTicketData;
+use Integrations\Adapters\Zendesk\Data\ZendeskUserData;
+use Spatie\LaravelData\Attributes\DataCollectionOf;
+use Spatie\LaravelData\Data;
+
+class ZendeskSearchResponse extends Data
+{
+    /**
+     * @param  Collection<int, ZendeskTicketData>  $results
+     * @param  Collection<int, ZendeskUserData>  $users
+     */
+    public function __construct(
+        #[DataCollectionOf(ZendeskTicketData::class)]
+        public readonly Collection $results,
+        #[DataCollectionOf(ZendeskUserData::class)]
+        public readonly Collection $users = new Collection,
+        public readonly ?string $next_page = null,
+    ) {}
+}
+```
+
+Change the import in your request to `use App\Data\ZendeskSearchResponse;`. You can keep reading tickets from `$response->results` and using `$response->next_page` for pagination.
+
+For ticket IDs, choose the [response class for your endpoint](/adapters/zendesk#data-classes).
 
 ### 4. Check how you resume after a failure
 
 Update any `tickets()->newerThan()` callback that expects the newest ticket first. The adapter now delivers tickets in ascending ID order. Save the highest ID you process successfully. Pass it as `$minId` when you retry. See [ticket ID scans](/adapters/zendesk#ticket-id-scans) for gaps and late arrivals.
 
 If `comments()->list()` or `comments()->newerThan()` throws a `RuntimeException` during [pagination](/adapters/zendesk#cursor-pagination), treat the results as incomplete. Keep your previous checkpoint.
+
+Retry `comments()->newerThan()` with the same `$minCommentId`. The adapter calculates the ticket search cutoff from the current date on each call. To keep the same cutoff, add the number of calendar days since the first attempt to the original `$lookbackDays`. In your callback, skip comments you already processed.
 
 ### 5. Update your HTTP fakes
 
