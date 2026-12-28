@@ -6,6 +6,56 @@ description: "Upgrade Laravel Integrations and its adapters using migration step
 
 This project follows [Semantic Versioning](https://semver.org/). Minor and patch releases will never contain breaking changes.
 
+## Adapters 8 to 9
+
+### 1. Install adapters 9
+
+```bash
+composer require pocketarc/laravel-integrations-adapters:^9.0
+```
+
+If you use the Zendesk adapter, follow the remaining steps before you deploy.
+
+### 2. Allow null values and empty strings
+
+Update your code, validation rules, casts and database columns to accept `null` for these fields. If a subclass redeclares a field, give it the same nullable type as the parent class.
+
+| Class | `?int` | `?string` |
+|---|---|---|
+| `ZendeskTicketData` | `group_id`, `custom_status_id`, `requester_id`, `submitter_id` | `subject`, `raw_subject` |
+| `ZendeskCommentData` | `author_id` | |
+| `ZendeskPhotoData` and `ZendeskThumbnailData` | `width`, `height` | |
+
+Replace `$comment->author_id === 0` with `$comment->author_id === null` wherever you check for an unknown author. Include [fallback comments](/adapters/zendesk#idempotency) from `add()` and `addInternalNote()`.
+
+Allow empty strings in ticket descriptions and in the `body`, `html_body` and `plain_body` fields of comments.
+
+### 3. Replace the old search response class
+
+If you use `ZendeskSearchResponse` for full tickets, switch to `ZendeskTicketListResponse`. Read the tickets from `$response->tickets` instead of `$response->results`. For ticket IDs, choose the [response class for your endpoint](/adapters/zendesk#data-classes).
+
+### 4. Check how you resume after a failure
+
+Update any `tickets()->newerThan()` callback that expects the newest ticket first. The adapter now delivers tickets in ascending ID order. Save the highest ID you process successfully. Pass it as `$minId` when you retry. See [ticket ID scans](/adapters/zendesk#ticket-id-scans) for gaps and late arrivals.
+
+If `comments()->list()` or `comments()->newerThan()` throws a `RuntimeException` during [pagination](/adapters/zendesk#cursor-pagination), treat the results as incomplete. Keep your previous checkpoint.
+
+### 5. Update your HTTP fakes
+
+For `tickets()->newerThan()`, fake the three requests in order. For example, if the latest ticket has ID `123` and you pass `123` as `$minId`, return these responses.
+
+| Request | Fake response |
+|---|---|
+| `tickets.json?sort=-id` | `{"tickets":[{"id":123}]}` |
+| `search.json` | `{"results":[{"id":123}]}` |
+| `tickets/show_many.json` | `{"tickets":[]}` |
+
+To test new tickets, return full tickets in the `tickets` list for each batch of 100 IDs. End the scan with an empty `tickets` list.
+
+For `comments()->newerThan()`, fake `search/export` with a `results` list and a `meta` object. Return `comments` and `meta` for each comment page.
+
+Set `meta.has_more` to `false` on the last page of each response sequence. On earlier pages, set it to `true` and supply a nonblank `meta.after_cursor` that you have not used in that sequence.
+
 ## Adapters 7 to 8
 
 This section covers `pocketarc/laravel-integrations-adapters`, not the core package; adapters 8.0.0 requires `pocketarc/laravel-integrations` `^6.0` (6.0.0 up to, but excluding, 7.0.0).
