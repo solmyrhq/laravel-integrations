@@ -94,7 +94,7 @@ The lock only serialises across processes on a shared cache driver. See [ID mapp
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `retry.retry_after_max_seconds` | `int` | `600` | Cap `Retry-After` header values (10 min) |
+| `retry.retry_after_max_seconds` | `int` | `600` | Caps delays from `Retry-After` headers and `RetryableException::$retryAfterSeconds`. The package skips the retry if a [reported rate limit](/core-concepts/rate-limiting#interaction-with-retries) has more than this many seconds left. |
 
 ## Rate Limiting
 

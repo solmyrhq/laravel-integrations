@@ -103,9 +103,9 @@ A Stripe account has no handle, so `username` is null.
 
 ### Idempotency
 
-Every money-moving POST accepts an optional `$idempotencyKey`. Pass a stable, application-meaningful value (e.g. `"charge:order-{$order->id}"`) when you need at-most-once execution. The package writes a row in `integration_idempotency_keys` before the SDK call fires, throws `Integrations\Exceptions\IdempotencyConflict` on a second call with the same key (carrying the prior response on `$e->priorResponse` for [recovery](/core-concepts/idempotency#recovering-on-conflict)), and forwards the key as Stripe's `Idempotency-Key` header so Stripe also dedupes upstream within its 24-hour window.
+Pass the same `$idempotencyKey` every time you retry a payment, for example `"charge:order-{$order->id}"`. The adapter forwards the key to the SDK. While the package holds the local reservation, a second call with the same key throws `Integrations\Exceptions\IdempotencyConflict`. Check the [recovery state](/core-concepts/idempotency#recovering-on-conflict) before you rely on `$e->priorResponse`.
 
-Pass `null` (the default) to skip idempotency entirely. Cross-process retries from queue replays will then re-execute. See [Idempotency](/core-concepts/idempotency) for the full semantics.
+If you omit the key or pass `null`, the package skips the local check.
 
 `StripeProvider` implements `SupportsIdempotency`, so callers attaching a key won't trigger the "provider doesn't support dedup" warning that other adapters surface.
 

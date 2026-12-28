@@ -4,7 +4,7 @@ description: "Cache successful API responses with withCache(). Set serveStale: t
 
 # Response caching
 
-Pass `cacheFor` to cache successful responses. Subsequent identical requests (matched by endpoint + method + request data hash) return the cached response without executing the callback.
+Use `withCache()` to cache successful responses. On a hit, the package returns the stored response without making another call.
 
 ## Basic usage
 
@@ -13,7 +13,7 @@ $tickets = $integration
     ->at('/api/v2/tickets.json')
     ->as(TicketListResponse::class)
     ->withCache(3600, serveStale: true)
-    ->get(fn () => Http::get($url));
+    ->get(fn () => Http::get($url)->throw());
 ```
 
 The same options are available on the lower-level `request()` if you'd rather skip the builder:
@@ -22,7 +22,7 @@ The same options are available on the lower-level `request()` if you'd rather sk
 $tickets = $integration->request(
     endpoint: '/api/v2/tickets.json',
     method: 'GET',
-    callback: fn () => Http::get($url),
+    callback: fn () => Http::get($url)->throw(),
     responseClass: TicketListResponse::class,
     cacheFor: now()->addHour(),
     serveStale: true, // fall back to expired cache if the live request fails
@@ -31,7 +31,11 @@ $tickets = $integration->request(
 
 ## How it works
 
-The cache uses the integration ID, endpoint, HTTP method and a hash of the request data. It ignores the URL you pass to [`get()`](/core-concepts/making-requests#url-shortcut), so put query parameters in `withData()` to cache different queries separately under the same endpoint.
+The cache matches the integration ID, endpoint, HTTP method and a hash of the request data. With the [URL shortcut](/core-concepts/making-requests#url-shortcut), the package also includes the full URL in that hash. It uses the application key (`app.key`) to compute the hash. A different host, path or query selects a different entry. The same rules apply to stale responses.
+
+Changing the application key changes the URL hash. See [cache misses after an upgrade](/about/upgrade-guide#plan-for-cache-misses).
+
+For a closure, the package cannot see a URL you use inside it. If the response depends on query parameters, include them in `withData()` so the cache can tell the requests apart.
 
 The package stores only the first 65530 bytes of the request data in the `request_data` column. It stores a binary body as a `[BINARY ...]` marker. It calculates the hash from all of the request data, including the raw bytes of a binary body.
 
@@ -39,9 +43,11 @@ When `->as(...)` is set, both live and cached paths reconstruct the response via
 
 ## Requests that are never cached
 
-A request whose body contains a field from the provider's [`sensitiveRequestFields()`](/features/redaction) is not cached, and it is not served from the cache. `cacheFor` and `serveStale` have no effect on it. A request whose body contains none of these fields is cached as usual.
+The package ignores `cacheFor` and `serveStale` in these cases. It logs the call and skips both fresh and stale cache lookups.
 
-Before the package calculates the cache key's hash, it replaces each secret in the request data with `[REDACTED]`. If the package cached requests with redacted fields, two requests that differ only in a secret would have the same cache key. The second caller would then get the response to the first request. If the key were a hash of the unredacted body, the database would contain a fast, non-cryptographic hash of the secret.
+- The package redacts a field in the request data. After redaction, requests that differ only in that field would share a cache entry.
+- The shortcut URL contains a username, a password or a query parameter that matches [`sensitiveRequestFields()`](/features/redaction#urls-in-errors).
+- You use the URL shortcut and the package cannot parse the URL or read a non-empty application key.
 
 The package also does not cache a response that it cannot store unchanged:
 
@@ -53,7 +59,7 @@ A caller served from the cache would get the stored copy of the response.
 
 ## Stale cache fallback
 
-When `serveStale: true` is set and the live request fails, the package returns the expired cached response instead of throwing. This is useful for non-critical data that's better stale than missing.
+With `serveStale: true`, the package can return a matching cached response even after it expires. For example, if a [`RequestCompleted` listener](/reference/events#requestcompleted) throws, the fallback can return the response the package just saved. It does not repeat the call.
 
 ## Tracking
 

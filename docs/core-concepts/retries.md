@@ -4,7 +4,7 @@ description: "By default, a GET request gets three attempts on transient errors 
 
 # Retries
 
-GET requests default to 3 attempts (1 original + up to 2 retries) on transient errors. Non-GET requests default to 1 attempt (no retries). Override per-request with `maxAttempts`.
+The package tries a GET request up to three times on transient errors. Other methods get one attempt by default. Set `withAttempts()` on the builder or pass `maxAttempts` to `request()` to change the total.
 
 ## Basic usage
 
@@ -13,24 +13,30 @@ $tickets = $integration
     ->at('/api/v2/tickets.json')
     ->as(TicketListResponse::class)
     ->withAttempts(3)
-    ->get(fn () => Http::get($url));
+    ->get(fn () => Http::get($url)->throw());
 ```
 
-Each retry is persisted as its own `IntegrationRequest` row with `retry_of` pointing to the first attempt. Every attempt counts toward rate limiting and is visible in logs.
+The package checks the circuit breaker and rate limiter before each attempt. It logs each call separately and sets `retry_of` on retries to the first attempt's ID. For writes, check whether you can [safely repeat the call](/core-concepts/idempotency#unknown-outcomes).
 
-::: tip Retries and the circuit breaker are separate axes
-"Should I try again?" and "is the upstream down?" are different questions. A request can be retryable without being an outage — a 429 is retried (honouring `Retry-After`) but does **not** trip the [circuit breaker](/advanced/circuit-breaker#what-counts-as-a-failure) or degrade [health](/core-concepts/health-monitoring), because the upstream is healthy and just pacing you. Only genuine upstream faults (5xx, connection errors, timeouts) count against the breaker.
-:::
+## After the closure returns
+
+Once the closure returns, a later exception cannot trigger a retry. This applies if a listener throws, the response does not fit its Data class, or the package fails to save the request row or record a rate limit. The package keeps the [idempotency key](/core-concepts/idempotency#what-happens-when) for that call. The caller gets the exception unless a [stale cache fallback](/core-concepts/response-caching#stale-cache-fallback) supplies a response.
+
+If that exception reaches an outer request, the package skips the outer retry too. This also applies if the outer closure wraps the exception and passes it as `previous`. If the outer closure handles the error and later throws an unrelated exception, the usual retry rules apply to that error.
 
 ## Backoff strategy
 
-| Status           | Backoff                                                              |
-|------------------|----------------------------------------------------------------------|
-| `Retry-After`    | Respects the header value, capped at configured max (default 10 min) |
-| 429              | Fixed 30-second delay (when no `Retry-After` header)                 |
-| 5xx              | Linear (attempt x 2s)                                                |
-| Connection error | Linear (attempt x 1s)                                                |
-| 4xx (except 429) | Not retried, thrown immediately                                      |
+The package uses these defaults when the closure throws and attempts remain.
+
+| Signal | Default behaviour |
+|--------|-------------------|
+| `Retry-After` on a retryable error | Wait for the header delay, up to the [configured maximum](#configuration). |
+| 429 without a usable `Retry-After` | Wait 30 seconds. |
+| 5xx except 501 without a usable `Retry-After` | Wait 2 seconds times the attempt number. |
+| Connection error | Wait 1 second times the attempt number. |
+| 501 or 4xx except 429 | Skip the retry. |
+
+By default, a 429 does not count against the [circuit breaker](/advanced/circuit-breaker#what-counts-as-a-failure) or [health](/core-concepts/health-monitoring). A [rate limit reported by the closure](/core-concepts/rate-limiting#interaction-with-retries) can extend the delay or prevent the retry.
 
 ## RetryableException
 
@@ -52,7 +58,7 @@ The exception accepts two optional hints:
 | `retryAfterSeconds` | Delay before the next attempt (capped by `retry_after_max_seconds` config)   |
 | `maxAttempts`       | Maximum attempts for this specific error (caps the executor's `maxAttempts`) |
 
-`RetryableException` has the highest priority in the retry decision chain: it overrides both `CustomizesRetry` and the default status-code logic. You can also wrap third-party exceptions:
+`RetryableException` marks an error as retryable even if the provider would reject a retry. The attempt limits and [rules for completed calls](#after-the-closure-returns) still apply. You can wrap an SDK exception to supply the delay.
 
 ```php
 catch (ZendeskRateLimitException $e) {
@@ -68,13 +74,13 @@ Domain-specific subclasses work too: extend `RetryableException`.
 
 ## SDK exception support
 
-The retry handler walks the exception chain (`getPrevious()`) to detect retryable status codes and connection errors wrapped by third-party SDKs. If your SDK wraps a Guzzle, Laravel HTTP, or Symfony HTTP exception as a previous exception, retries work automatically with no adapter code needed. Retries also work automatically when an SDK exception exposes its status through one of the [common SDK accessors](/advanced/circuit-breaker#what-counts-as-a-failure). The retry handler reads the `Retry-After` header from the first exception in the chain that has a response. A Laravel HTTP client `RequestException` has a response. Any other exception has a response if its `getResponse()` method returns a PSR-7 response, for example a Guzzle exception for a 4xx or 5xx status.
+The package follows `getPrevious()` to find connection errors and HTTP status codes. It recognises [common SDK accessors](/advanced/circuit-breaker#what-counts-as-a-failure). It looks for `Retry-After` on the first response it finds in the chain. It can read the response from a Laravel HTTP client `RequestException` or an exception whose `getResponse()` returns a PSR-7 response.
 
-For SDK exceptions that carry no status the retry handler can read, you have these options:
+If the package cannot read the status, you can tell it which errors to retry.
 
-- Throw a [`RetryableException`](#retryableexception) from the call site when you know an error is transient. Best for adapters and code you control.
-- Implement [`CustomizesRetry`](/advanced/custom-retry) on the provider to inspect exceptions after the fact. Best for third-party SDK exceptions you can't modify.
-- Implement [`ClassifiesFailures`](/advanced/circuit-breaker#provider-classification) on the provider. Classification doubles as a retry signal: a class of `Upstream` or `Throttle` is retried automatically (checked after `RetryableException` and `CustomizesRetry`), so a provider that classifies its SDK's exceptions gets correct retry behaviour and correct breaker behaviour from one method.
+- Wrap a transient error in [`RetryableException`](#retryableexception) inside the closure.
+- Implement [`CustomizesRetry`](/advanced/custom-retry) to choose which errors to retry and how long to wait.
+- Implement [`ClassifiesFailures`](/advanced/circuit-breaker#provider-classification) to classify errors for both retries and the circuit breaker. The package treats `Upstream` and `Throttle` as retryable when the other checks leave the decision to the classifier.
 
 ## Standalone retry handler
 
@@ -95,7 +101,7 @@ $result = RetryHandler::execute(
 
 ## Configuration
 
-The `Retry-After` header cap is configurable in `config/integrations.php`:
+Set `retry_after_max_seconds` in `config/integrations.php` to cap delays from `Retry-After` headers and `RetryableException`. If a [reported rate limit](/core-concepts/rate-limiting#interaction-with-retries) lasts longer, the package skips the retry.
 
 ```php
 'retry' => [

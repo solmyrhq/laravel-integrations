@@ -16,15 +16,11 @@ The breaker is on by default with conservative thresholds. You can tune, switch 
 |--------------|----------------------------------------------------------------------------|
 | `closed`     | Normal operation. Failures are accounted by the active strategy.           |
 | `open`       | Requests short-circuit with `CircuitOpenException` before reaching the upstream. |
-| `half_open`  | After cooldown elapses, one request is allowed through as a probe.         |
+| `half_open` | The breaker admits one probe and refuses unrelated requests with `CircuitOpenException`. |
 
-Transitions:
+The breaker opens when its [strategy](#strategies) reaches the threshold. The first request after `cooldown_seconds` starts the half-open probe. The probe includes its own retries and any requests its closure makes to the same integration.
 
-- `closed` -> `open` when the active strategy trips (see [Strategies](#strategies)).
-- `open` -> `half_open` when `cooldown_seconds` elapses since the breaker opened. The first request after the cooldown becomes the probe.
-- `half_open` -> `closed` if the probe succeeds.
-- `half_open` -> `open` if the probe fails (with an upstream fault). Cooldown clock resets.
-- A successful request in `closed` state resets the breaker's accounting.
+Only the outer request decides the outcome. If it succeeds, the breaker closes. If it fails with an upstream fault, the breaker reopens immediately and starts a new cooldown. It refuses retries during that cooldown. A nested request can fail without reopening the breaker if the outer closure handles the error.
 
 ## Strategies
 
@@ -59,7 +55,7 @@ How the classifier reaches a verdict, first match wins:
 4. A `ConnectionException` anywhere in the chain -> `Upstream`.
 5. Otherwise -> `Unknown`.
 
-Note that retryability and breaker-failure are now separate axes. A `RetryableException` is still retried (see [Retries](/core-concepts/retries)), but it is *not* automatically an upstream fault: a 429 wrapped as retryable backs off without tripping the breaker.
+A [`RetryableException`](/core-concepts/retries#retryableexception) can allow a retry without counting as an upstream fault. For example, a probe can retry a throttle while the breaker stays half-open.
 
 ### Provider classification
 
@@ -200,7 +196,7 @@ The breaker check happens before the rate limiter so an open breaker doesn't was
 
 State is stored in Laravel's cache (the same store used elsewhere by the package), keyed per-integration. That means breaker state is shared across queue workers: one worker tripping the breaker stops the others immediately, which is the point. (Runtime overrides live in the database, not the cache, so they outlast a `cache:clear`.)
 
-The `open` to `half_open` transition uses an atomic probe slot (a separate cache key claimed via `Cache::add()`). When several workers see the cooldown expire at once, only one claims the slot and becomes the probe; the others throw `CircuitOpenException` until the probe outcome lands. If the probe crashes before recording success or failure, the slot expires after `cooldown_seconds * 2` and a future request can claim it.
+Workers compete for one [probe](#states) per integration. The first worker to claim the cache key with `Cache::add()` holds the slot. If the probe neither closes nor reopens the breaker, the slot expires after `cooldown_seconds * 2` seconds. Another request can then claim it.
 
 ## Tuning
 

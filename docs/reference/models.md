@@ -28,7 +28,9 @@ The central model. Represents a configured connection to an external service.
 |--------|-------------|
 | `at($endpoint)` | Open the fluent request builder. Chain `->as(SomeData::class)` to type the response. |
 | `request()` | Lower-level direct API request entry point (the builder funnels into this). |
-| `currentContext()` | Static. Read the active `RequestContext` from inside a closure when the closure can't take it as an argument. See [Making requests](/core-concepts/making-requests#requestcontext-in-closures). |
+| `currentContext()` | Static. Read the active [`RequestContext`](/core-concepts/making-requests#requestcontext-in-closures) inside a closure. |
+| `getIdempotencyRecovery($key)` | Return the [recovery state, row ID and stored response](/core-concepts/idempotency#recovering-on-conflict) for this integration and key. |
+| `getIdempotencyResponse($key)` | Return the recovered array or `null`. |
 | `currentSyncAttempt()` | Static. Read the active `SyncAttemptContext` from inside a sync-item listener. `null` outside a sync item. See [terminal-vs-transient failures](/core-concepts/logging#terminal-vs-transient-failures). |
 | `logOperation()` | Create an operation log entry |
 | `failureSummary($since)` | Failure report (per-operation counts, rate, last error, per-status / per-`FailureClass` breakdowns) over a window. See [Failure summary](/core-concepts/health-monitoring#failure-summary). |
@@ -67,7 +69,7 @@ Represents a single API request/response.
 |-------------|------|--------|
 | `integration()` | belongsTo | `Integration` |
 | `related()` | morphTo | Polymorphic (linked model) |
-| `retryOf()` | belongsTo | `IntegrationRequest` (original attempt) |
+| `originalRequest()` | belongsTo | `IntegrationRequest` (original attempt) |
 
 ### Notable properties
 
@@ -76,12 +78,14 @@ Represents a single API request/response.
 | `idempotency_key` | `?string` | Idempotency key, if one was set via `withIdempotencyKey()`. See [Idempotency](/core-concepts/idempotency). |
 | `provider_request_id` | `?string` | Upstream's request ID (e.g. Stripe `Request-Id`, GitHub `X-GitHub-Request-Id`). Populated by adapter closures via `RequestContext::reportResponseMetadata()`. Useful when filing support tickets against the provider. |
 | `failure_class` | `?FailureClass` | The classified failure on the failure path; `null` on success. See [What counts as a failure](/advanced/circuit-breaker#what-counts-as-a-failure). |
+| `error` | `?array` | [Failure details](/reference/database-schema#integration-requests), including `after_response` on new failures. |
 
 ### Query scopes
 
 | Scope | Description |
 |-------|-------------|
 | `successful()` / `failed()` | Filter by `response_success` |
+| `withResponse()` | Select rows where `response_success` or `error.after_response` is `true`. The stored body can be empty. |
 | `forEndpoint($endpoint)` | Filter by endpoint |
 | `withFailureClass($class)` | Filter by persisted `FailureClass` |
 | `recent($hours)` / `since($since)` | Created within the last N hours / at or after a `CarbonInterface` |

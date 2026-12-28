@@ -8,17 +8,9 @@ There are two logging layers: request-level logging (automatic) and operation-le
 
 ## Request logging
 
-Every API call made through `request()` or `requestAs()` is automatically logged as an `IntegrationRequest` record with:
+The package saves each attempt as an [`IntegrationRequest`](/reference/database-schema#integration-requests). It records the endpoint, method, response code, duration, request and response data, and any error. A retry links to the first attempt through `retry_of`. A cache hit increments `cache_hits` or `stale_hits` on the matching row.
 
-- Endpoint, HTTP method, status code
-- Full request and response data
-- Duration (measured via `hrtime()`)
-- Error details on failure
-- Cache hit / stale hit counters
-- `retry_of` pointer for retries
-- Optional `relatedTo` model link
-
-No configuration needed -- this happens automatically for every request through the integration.
+A failed attempt can still have a response. Use [`withResponse()`](/reference/models#integrationrequest) to include those rows when you look for a response.
 
 ### Limiting what a body costs
 
@@ -153,7 +145,9 @@ class IngestGitHubIssue
 }
 ```
 
-When a failure is logged inside a sync item, `logOperation()` records the attempt on the new `integration_logs.attempt` / `max_attempts` columns and attaches a `SyncAttemptContext` to the [`OperationFailed`](/reference/events#operationfailed) event. A listener can read `$event->attempt?->isLikelyFinalAttempt()` to down-rank mid-retry noise.
+In this example, `logOperation()` stores a [redacted copy of the message](/features/redaction#urls-in-errors). The listener rethrows the original exception.
+
+Inside a sync item, `logOperation()` records the attempt in `integration_logs.attempt` and `max_attempts`. It attaches a `SyncAttemptContext` to the [`OperationFailed`](/reference/events#operationfailed) event. A listener can check `$event->attempt?->isLikelyFinalAttempt()` before sending an alert.
 
 ::: warning isLikelyFinalAttempt() is a heuristic
 "Final attempt" can't be known for certain at log time: the wall-clock [retry window](/features/scheduled-syncs#configuration) can cut retries short, and even the last attempt may still succeed. For terminal alerting that fires exactly once per dead item, route it to [`SyncItemFailed`](/reference/events#syncitemfailed) — dispatched from `ProcessSyncItem::failed()` on genuine exhaustion — and use the attempt context only as a best-effort filter for operation-granularity `OperationFailed` hooks.
@@ -173,15 +167,21 @@ Log::shareContext([
 ]);
 ```
 
-Use `IntegrationContext` directly in your own code:
+Pair every `IntegrationContext::push()` with a `clear()` in `finally` so the scope ends even if the operation throws.
 
 ```php
 use Integrations\Support\IntegrationContext;
 
-IntegrationContext::push($integration, 'custom-operation');
-// ... your code, all Log:: calls include the context ...
-IntegrationContext::clear();
+IntegrationContext::push($integration, 'import');
+
+try {
+    $importer->run();
+} finally {
+    IntegrationContext::clear();
+}
 ```
+
+If you run this import inside a sync, `clear()` restores the sync's integration and operation. The last `clear()` removes the four keys from the shared context and from channels already in use. On Laravel 11, those channels keep the keys with `null` values. Other log context stays in place.
 
 ## Sync timeline
 

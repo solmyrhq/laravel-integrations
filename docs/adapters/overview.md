@@ -50,9 +50,11 @@ If the adapter cannot build the full object from the response, it reports a `Sch
 |---|---|---|
 | The provider accepted the request and the adapter built an object. | The method returns the full object or the fallback object. | The package keeps the key. |
 | The provider accepted the request. The response lacks a usable identifier or the adapter cannot build the fallback object. | GitHub's `issues()->create()` throws `Github\Exception\RuntimeException`. The other four methods log a warning and return `null`. | The package keeps the key. |
-| The request failed. | GitHub's `issues()->create()` throws even outside debug mode. The other four methods return `null` outside debug mode and throw in debug mode. | The package [releases the key](/core-concepts/idempotency#what-happens-when) so you can retry, unless database cleanup fails. |
+| The provider confirms it rejected the write, or the connection fails before the closure returns. | `issues()->create()` throws. The other four methods throw in debug mode and return `null` otherwise. | The package [tries to release the key](/core-concepts/idempotency#what-happens-when) when the closure throws and the request fails. |
 
 You cannot tell from `null` alone whether the provider created the item. If the package still holds the key for this integration, a retry with that key throws `Integrations\Exceptions\IdempotencyConflict`. The adapter sends no second request. Check [`$e->priorResponse`](/core-concepts/idempotency#recovering-on-conflict) for the previous response if available.
+
+If the provider confirms it rejected the write, fix the cause and retry with the same key. If the connection times out or drops, **check with the provider before retrying**. The provider may have accepted the create before the closure threw. These adapters check keys only locally. Once the package releases the key, even a retry with the same key can create a duplicate.
 
 Use a nonempty key of up to 191 characters. By default, `integrations:prune` removes keys after 90 days. Set [`pruning.idempotency_keys_days`](/core-concepts/idempotency#pruning) to cover your longest retry window.
 

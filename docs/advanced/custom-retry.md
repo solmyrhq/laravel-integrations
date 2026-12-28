@@ -57,17 +57,13 @@ class GithubProvider implements IntegrationProvider, CustomizesRetry
 
 ## How it composes with other retry logic
 
-The full retry decision chain, in priority order:
+The package never retries a [call whose closure returned](/core-concepts/retries#after-the-closure-returns). When the closure throws, the package can retry only if it has attempts left.
 
-1. `RetryableException`: if the thrown exception (or anything in its chain) is a [`RetryableException`](/core-concepts/retries#retryableexception), it is always retried. `CustomizesRetry` is not consulted.
-2. `CustomizesRetry::isRetryable()`: if the provider returns `true` or `false`, that decision is final.
-3. Default logic: exception chain walking, status code checks.
+1. If the exception chain contains a [`RetryableException`](/core-concepts/retries#retryableexception), the package treats the error as retryable and skips `isRetryable()`.
+2. Otherwise, the package uses `CustomizesRetry::isRetryable()` if it returns `true` or `false`.
+3. If it returns `null`, the package checks the exception chain for transient errors. It also accepts a [failure classification](/advanced/circuit-breaker#provider-classification) of `Upstream` or `Throttle`.
 
-For delays, the same priority applies:
-
-1. `RetryableException::retryAfterSeconds` (if set)
-2. `CustomizesRetry::retryDelayMs()` (if non-null)
-3. Default delay logic (Retry-After header, status-code-based backoff)
+The package takes the first available delay from `RetryableException::$retryAfterSeconds`, `CustomizesRetry::retryDelayMs()` or the [default backoff](/core-concepts/retries#backoff-strategy). A [reported rate limit](/core-concepts/rate-limiting#interaction-with-retries) can extend that delay or prevent the retry.
 
 ::: tip When to use which
 Use `RetryableException` when you control the throwing code (your own adapters, wrappers around third-party calls). Use `CustomizesRetry` when you need to inspect exceptions thrown by code you don't control (third-party SDKs).

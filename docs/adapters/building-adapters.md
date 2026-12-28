@@ -225,7 +225,7 @@ protected function reportStripeMetadata(RequestContext $ctx): void
 }
 ```
 
-`reportResponseMetadata()` also accepts `rateLimitRemaining`, `rateLimitResetAt`, and `retryAfterSeconds`. When provided, those feed the [adaptive rate limiter](/core-concepts/rate-limiting#adaptive-rate-limits), so the next request is suppressed until the upstream's reset window passes. GitHub's `X-RateLimit-Remaining` / `X-RateLimit-Reset` are good candidates here; Stripe only emits limit headers on 429s.
+If the SDK throws and its exception includes a rate limit, catch it inside the closure. Call `$ctx->reportResponseMetadata()` before you rethrow it. Pass `retryAfterSeconds` or both `rateLimitRemaining` and `rateLimitResetAt`. See [adaptive rate limits](/core-concepts/rate-limiting#adaptive-rate-limits).
 
 If the SDK doesn't expose headers at all, the column stays `null` for that adapter. Fine, just document the limitation in the adapter's page.
 
@@ -305,9 +305,9 @@ Patterns to follow:
 
 ### Handling a create response
 
-Let the callback throw when the request fails so the core can release the key. After the provider accepts a request, keep the key even if the adapter cannot build the Data object. Otherwise, a retry could create a duplicate.
+Return the provider's response from the closure before you build the Data object. You can use `as()` or build the object after `post()` or `put()` returns. Either way, the package [keeps the key](/core-concepts/idempotency#what-happens-when) if conversion fails.
 
-For example, return the response from the callback. Skip `as()` and build the Data object after `post()` or `put()` returns. The core then keeps the key even if you throw an exception for a missing ID.
+Let SDK exceptions escape the closure. Tell callers how to check for [an unknown outcome](/core-concepts/idempotency#unknown-outcomes) before they retry a write.
 
 With adapters 8.0.1 or later, you can use `Integrations\Adapters\Concerns\ReadsWriteResponses` for [create methods with integer IDs](/adapters/overview#retrying-writes). Pass the Data class, response, required identifier names and fallback values to `dataFromWrite()`. Supply the values you sent and defaults for other required fields. The helper takes identifiers only from the response. If it cannot build the full object or a fallback, it returns `null`. Handle that result without sending the request again.
 

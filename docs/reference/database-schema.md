@@ -47,20 +47,25 @@ API request/response log. One row per API call (including retries).
 | `integration_id` | bigint (FK) | Parent integration |
 | `endpoint` | string | Logical endpoint or URL path |
 | `method` | string | HTTP method or SDK operation |
-| `status_code` | int (nullable) | HTTP status code |
-| `request_data` | text (nullable) | Request body/params (redacted if applicable) |
+| `response_code` | unsigned smallint (nullable) | HTTP status code |
+| `request_data` | text (nullable) | Request body or parameters after redaction |
+| `request_data_hash` | string(32, nullable) | Hash of the request data. For cacheable [URL requests](/core-concepts/response-caching#how-it-works), the hash also includes the URL. |
 | `idempotency_key` | string (nullable) | Idempotency key for the call. See [Idempotency](/core-concepts/idempotency). |
 | `provider_request_id` | string (nullable) | Upstream's request ID (Stripe `Request-Id`, GitHub `X-GitHub-Request-Id`, etc.). |
-| `response_data` | text (nullable) | Response body (redacted if applicable) |
-| `error` | text (nullable) | Error message on failure |
+| `response_data` | longtext (nullable) | Stored response body, if available |
+| `response_success` | boolean | `false` for a failed attempt, even if the closure returned a response |
+| `error` | json (nullable) | Exception `class`, `message`, `code`, `trace` and `after_response`. The package [redacts URLs](/features/redaction#urls-in-errors) in the message and trace. |
 | `failure_class` | string (nullable) | [`FailureClass`](/advanced/circuit-breaker#what-counts-as-a-failure) on the failure path (`upstream` / `throttle` / `client` / `unknown`); `null` on success |
 | `duration_ms` | int (nullable) | Request duration in milliseconds |
 | `retry_of` | bigint (nullable) | Points to the original request if this is a retry |
 | `related_type` | string (nullable) | Polymorphic related model type |
 | `related_id` | bigint (nullable) | Polymorphic related model ID |
+| `expires_at` | timestamp (nullable) | When the cached response expires |
 | `cache_hits` | int | Number of cache hits for this response |
 | `stale_hits` | int | Number of stale cache fallbacks |
 | `timestamps` | | `created_at`, `updated_at` |
+
+On failures recorded since 6.7, `error.after_response` is `true` if the closure returned before the failure and `false` if it threw. Older rows lack this key. For example, if the response does not fit its Data class, `response_success` is `false` and `after_response` is `true`. [Idempotency recovery](/core-concepts/idempotency#recovering-on-conflict) includes these rows.
 
 ## integration_logs
 
@@ -77,7 +82,7 @@ Operation-level logs (syncs, imports, webhooks).
 | `external_id`    | string (nullable) | External record ID                                               |
 | `metadata`       | json (nullable)   | Structured metadata (counts, request IDs, etc.)                  |
 | `result_data`    | json (nullable)   | Structured output from the operation                             |
-| `error`          | text (nullable)   | Error message on failure                                         |
+| `error`          | text (nullable)   | Operation error with [URL secrets removed](/features/redaction#urls-in-errors) |
 | `attempt`        | smallint (nullable) | Retry attempt when a failure was logged inside a sync item run; `null` otherwise |
 | `max_attempts`   | smallint (nullable) | The configured retry ceiling at log time; `null` outside a sync item run |
 | `duration_ms`    | int (nullable)    | Operation duration                                               |
@@ -126,7 +131,7 @@ One row per item dispatched during a sync run. Tracks whether the item's listene
 | `external_id`      | string(500, nullable) | Adapter-provided external identifier, for ops/debugging               |
 | `checkpoint_value` | json (nullable)| The cursor token this item represents; reduced into the next `sync_cursor`   |
 | `status`           | string(16)     | `pending`, `processing`, `success`, `failed`, `skipped`                      |
-| `error`            | text (nullable)| Exception message on terminal failure                                        |
+| `error`            | text (nullable) | Terminal exception message with [URL secrets removed](/features/redaction#urls-in-errors) |
 | `attempts`         | smallint       | Attempt count at the last status change                                      |
 | `completed_at`     | timestamp (nullable) | When the item reached a terminal state                                 |
 | `timestamps`       |                | `created_at`, `updated_at`                                                   |
@@ -168,7 +173,7 @@ Webhook audit trail.
 | `headers` | json | Request headers |
 | `status` | string | `pending`, `processing`, `processed`, `failed` |
 | `attempts` | unsigned smallint | Number of times a job has claimed this webhook. A failed webhook is not retried once this reaches `webhook.max_attempts` |
-| `error` | text (nullable) | Error message from the last attempt. Null unless `status` is `failed` |
+| `error` | text (nullable) | Last failure message with [URL secrets removed](/features/redaction#urls-in-errors). Null unless `status` is `failed` |
 | `processed_at` | timestamp (nullable) | When the webhook was marked `processed` or `failed` |
 | `timestamps` | | `created_at`, `updated_at` |
 

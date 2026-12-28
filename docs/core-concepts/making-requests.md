@@ -42,21 +42,20 @@ Untyped terminal verbs accept a URL string instead of a closure. The builder use
 
 For `GET`, the builder keeps the URL's query string if you omit `withData()` or pass a string or an empty array. If you pass a non-empty array to `withData()`, Laravel's HTTP client replaces the entire query string with those parameters.
 
-When you use [`withCache()`](/core-concepts/response-caching#how-it-works), put all query parameters in `withData()`. For each integration, the cache uses the endpoint you pass to `at()`, the HTTP method and a hash of the request data. It ignores the URL you pass to `get()`. For example, `/tickets?page=1` and `/tickets?page=2` share a cache entry if you use the same endpoint and omit `withData()` for both.
+You can leave query parameters in the URL when you use [`withCache()`](/core-concepts/response-caching#how-it-works). The cache keeps separate entries for `?page=1` and `?page=2` even when you use the same endpoint.
 
 ```php
 $tickets = $integration
     ->at('/tickets')
     ->withCache(3600)
-    ->withData(['page' => 2])
-    ->get('https://api.example.com/tickets');
+    ->get('https://api.example.com/tickets?page=2');
 ```
 
 For other HTTP methods, the builder sends an array as a JSON body and a string as the raw body.
 
 This shortcut is only available on the untyped builder. Typed callers (after `->as(...)`) always pass a closure, since they're typically wrapping an SDK call.
 
-The `endpoint` argument passed to `at()` is a logical identifier. It can be a real HTTP path or an SDK operation name; the value is used for logging, caching, rate-limit bucketing, and matching in the request-fake/assertion layer.
+Use a path or an SDK operation name as the endpoint in `at()`. The package stores that label in the request log and uses it for caching and test assertions. Keep secrets out of the label. [URL redaction](/features/redaction#urls-in-errors) applies to error messages and traces.
 
 ```php
 // SDK-style: the endpoint name is purely a label
