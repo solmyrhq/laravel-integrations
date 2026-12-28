@@ -44,6 +44,8 @@ Pass a unique `$idempotencyKey` on the first call and reuse it on every retry. T
 
 With adapters 8.0.1 or later, five methods can return a fallback object after the provider accepts a request. They add Zendesk comments and internal notes, create GitHub issues and comments, and register Postmark webhooks.
 
+In adapters 9.0.0 and later, the [Zendesk adapter](/adapters/zendesk#idempotency) uses `null` for an unknown `author_id` and `0` for an unknown `audit_id` in fallback comments.
+
 If the adapter cannot build the full object from the response, it reports a `SchemaDriftException`. To build the fallback object, it uses the values it sent and the integer ID from the response. GitHub issues also need an integer issue number. The `original` property holds the response data for the item.
 
 | Outcome | Method result | Idempotency key |

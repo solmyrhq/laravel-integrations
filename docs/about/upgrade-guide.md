@@ -6,6 +6,91 @@ description: "Upgrade Laravel Integrations and its adapters using migration step
 
 This project follows [Semantic Versioning](https://semver.org/). Minor and patch releases will never contain breaking changes.
 
+## Adapters 8 to 9
+
+### 1. Install adapters 9
+
+```bash
+composer require pocketarc/laravel-integrations-adapters:^9.0
+```
+
+If you use the Zendesk adapter, follow the remaining steps before you deploy.
+
+### 2. Allow null values and empty strings
+
+Update your code, validation rules, casts and database columns to accept `null` for these fields. If a subclass redeclares a field, give it the same nullable type as the parent class.
+
+| Class | `?int` | `?string` |
+|---|---|---|
+| `ZendeskTicketData` | `group_id`, `custom_status_id`, `requester_id`, `submitter_id` | `subject`, `raw_subject` |
+| `ZendeskCommentData` | `author_id` | |
+| `ZendeskPhotoData` and `ZendeskThumbnailData` | `width`, `height` | |
+
+Starting with 8.0.1, adapters 8 used `0` for unknown authors in [fallback comments](/adapters/zendesk#idempotency) from `add()` and `addInternalNote()`. If you stored or queued these comments, change any `author_id` of `0` to `null` first.
+
+Then replace `$comment->author_id === 0` with `$comment->author_id === null` wherever you check for an unknown author.
+
+Allow empty strings in ticket descriptions and in the `body`, `html_body` and `plain_body` fields of comments.
+
+### 3. Replace the old search response class
+
+If you used `ZendeskSearchResponse` to read full tickets from `search.json`, keep your request and define this class in `app/Data/ZendeskSearchResponse.php`.
+
+```php
+<?php
+
+namespace App\Data;
+
+use Illuminate\Support\Collection;
+use Integrations\Adapters\Zendesk\Data\ZendeskTicketData;
+use Integrations\Adapters\Zendesk\Data\ZendeskUserData;
+use Spatie\LaravelData\Attributes\DataCollectionOf;
+use Spatie\LaravelData\Data;
+
+class ZendeskSearchResponse extends Data
+{
+    /**
+     * @param  Collection<int, ZendeskTicketData>  $results
+     * @param  Collection<int, ZendeskUserData>  $users
+     */
+    public function __construct(
+        #[DataCollectionOf(ZendeskTicketData::class)]
+        public readonly Collection $results,
+        #[DataCollectionOf(ZendeskUserData::class)]
+        public readonly Collection $users = new Collection,
+        public readonly ?string $next_page = null,
+    ) {}
+}
+```
+
+Change the import in your request to `use App\Data\ZendeskSearchResponse;`. You can keep reading tickets from `$response->results` and using `$response->next_page` for pagination.
+
+For ticket IDs, choose the [response class for your endpoint](/adapters/zendesk#data-classes).
+
+### 4. Check how you resume after a failure
+
+Update any `tickets()->newerThan()` callback that expects the newest ticket first. The adapter now delivers tickets in ascending ID order. Save the highest ID you process successfully. Pass it as `$minId` when you retry. See [ticket ID scans](/adapters/zendesk#ticket-id-scans) for gaps and late arrivals.
+
+If `comments()->list()` or `comments()->newerThan()` throws a `RuntimeException` during [pagination](/adapters/zendesk#cursor-pagination), treat the results as incomplete. Keep your previous checkpoint.
+
+Retry `comments()->newerThan()` with the same `$minCommentId`. The adapter calculates the ticket search cutoff from the current date on each call. To keep the same cutoff, add the number of calendar days since the first attempt to the original `$lookbackDays`. In your callback, skip comments you already processed.
+
+### 5. Update your HTTP fakes
+
+For `tickets()->newerThan()`, fake the three requests in order. For example, if the latest ticket has ID `123` and you pass `123` as `$minId`, return these responses.
+
+| Request | Fake response |
+|---|---|
+| `tickets.json?sort=-id` | `{"tickets":[{"id":123}]}` |
+| `search.json` | `{"results":[{"id":123}]}` |
+| `tickets/show_many.json` | `{"tickets":[]}` |
+
+To test new tickets, return full tickets in the `tickets` list for each batch of 100 IDs. End the scan with an empty `tickets` list.
+
+For `comments()->newerThan()`, fake `search/export` with a `results` list and a `meta` object. Return `comments` and `meta` for each comment page.
+
+Set `meta.has_more` to `false` on the last page of each response sequence. On earlier pages, set it to `true` and supply a nonblank `meta.after_cursor` that you have not used in that sequence.
+
 ## Adapters 7 to 8
 
 This section covers `pocketarc/laravel-integrations-adapters`, not the core package; adapters 8.0.0 requires `pocketarc/laravel-integrations` `^6.0` (6.0.0 up to, but excluding, 7.0.0).
