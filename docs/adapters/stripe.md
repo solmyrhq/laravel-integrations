@@ -36,7 +36,7 @@ $integration = Integration::create([
     'provider' => 'stripe',
     'name' => 'Stripe Live',
     'credentials' => [
-        'api_key' => 'sk_live_...',
+        'api_key' => 'rk_live_...',
         'webhook_secret' => 'whsec_...',
         'publishable_key' => 'pk_live_...', // optional
     ],
@@ -45,11 +45,15 @@ $integration = Integration::create([
 
 | Credentials        | Description                                                        |
 |--------------------|--------------------------------------------------------------------|
-| `api_key`          | Secret key. Must start with `sk_live_` or `sk_test_`.              |
+| `api_key`          | Secret keys with full access start with `sk_live_` or `sk_test_`. Keys with limited permissions start with `rk_live_` or `rk_test_`. |
 | `webhook_secret`   | Endpoint secret. Must start with `whsec_`.                         |
 | `publishable_key`  | Optional. Must start with `pk_live_` or `pk_test_` when set.       |
 
-No metadata is required; the credential prefixes gate live vs test mode.
+The `api_key` prefix identifies live or test mode. No metadata is required.
+
+Using a secret key with limited permissions requires `pocketarc/laravel-integrations-adapters` 9.1.0 or later. Grant only the [permissions](https://docs.stripe.com/keys/permissions-reference) Stripe requires for the endpoints your application calls through the adapter.
+
+Always include `balance_read` for the [health check](#health-check). Without it, Stripe rejects `GET /v1/balance` and `healthCheck()` returns `false` even if other API calls succeed.
 
 ## Resources
 
